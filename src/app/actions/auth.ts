@@ -3,7 +3,8 @@
 import { redirect } from "next/navigation";
 import { readAuthEnv } from "@/lib/env";
 import { verifyPassword, safeEqual } from "@/lib/auth/password";
-import { checkRateLimit, recordFailure, resetAttempts } from "@/lib/auth/rate-limit";
+import { checkRateLimit, globalPenaltyMs, recordFailure, resetAttempts } from "@/lib/auth/rate-limit";
+import { removeOtherSessions } from "@/lib/auth/session-store";
 import { clientIp, createSession, destroySession, getSession } from "@/lib/auth/session";
 import { invalidate } from "@/lib/baserow/repository";
 
@@ -23,6 +24,10 @@ export async function login(_prev: LoginState, fd: FormData): Promise<LoginState
   const rl = checkRateLimit(ip);
   if (!rl.allowed) return { error: `Zu viele Fehlversuche. Bitte in ${rl.retryAfterMin} Min. erneut versuchen.` };
 
+  // Globale Drosselung: bremst verteilte Angriffe, ohne dich auszusperren
+  const penalty = globalPenaltyMs();
+  if (penalty) await new Promise((r) => setTimeout(r, penalty));
+
   const username = String(fd.get("username") ?? "").slice(0, 200);
   const password = String(fd.get("password") ?? "").slice(0, 500);
   const userOk = safeEqual(username, auth.env.ADMIN_USERNAME);
@@ -40,6 +45,12 @@ export async function login(_prev: LoginState, fd: FormData): Promise<LoginState
 export async function logout() {
   await destroySession();
   redirect("/login");
+}
+
+export async function logoutOtherSessions(): Promise<{ ok: boolean; count: number }> {
+  const s = await getSession();
+  if (!s) return { ok: false, count: 0 };
+  return { ok: true, count: removeOtherSessions(s.jti) };
 }
 
 export async function clearCache() {

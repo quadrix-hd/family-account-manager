@@ -114,6 +114,18 @@ export const baserow = {
     return request<void>("DELETE", `/database/rows/table/${tableId}/${rowId}/`);
   },
 
+  async batchCreate(tableId: number, items: Record<string, unknown>[]): Promise<number[]> {
+    const ids: number[] = [];
+    for (let i = 0; i < items.length; i += 200) {
+      const res = await request<{ items: { id: number }[] }>("POST", `/database/rows/table/${tableId}/batch/`, {
+        query: { user_field_names: true },
+        body: { items: items.slice(i, i + 200) },
+      });
+      ids.push(...res.items.map((r) => r.id));
+    }
+    return ids;
+  },
+
   async batchUpdate(tableId: number, items: ({ id: number } & Record<string, unknown>)[]) {
     for (let i = 0; i < items.length; i += 200)
       await request("PATCH", `/database/rows/table/${tableId}/batch/`, {

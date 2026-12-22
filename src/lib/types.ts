@@ -25,6 +25,9 @@ export type Account = {
   accountStatus: string | null;
   recovery: string;
   passwordManagerRef: string;
+  /** Ende-zu-Ende-verschlüsselter Umschlag ("v1.<iv>.<ct>") – nur der Browser kann ihn öffnen */
+  secret: string;
+  hasSecret: boolean;
   notes: string;
   archived: boolean;
   createdAt: string | null;
@@ -63,6 +66,22 @@ export type Provider = {
   notes: string;
   category: Ref | null;
   accountIds: number[];
+};
+
+export type Share = {
+  id: number;
+  token: string;
+  label: string;
+  accountRowId: number | null;
+  hasPassphrase: boolean;
+  expiresAt: string | null;
+  maxViews: number | null;
+  views: number;
+  revoked: boolean;
+  lastViewedAt: string | null;
+  createdAt: string | null;
+  /** abgeleitet */
+  active: boolean;
 };
 
 export type Snapshot = {

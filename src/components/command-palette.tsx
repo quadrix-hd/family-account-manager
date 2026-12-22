@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
 import {
-  LayoutDashboard, KeyRound, Users, Tags, Building2, CircleAlert, Settings, Plus, UserPlus, Search, Loader2, CornerDownLeft,
+  LayoutDashboard, KeyRound, Users, Tags, Building2, CircleAlert, Settings, Plus, UserPlus, Search, Loader2, CornerDownLeft, Link2, Upload,
 } from "lucide-react";
 import { EntityAvatar } from "./entity-avatar";
 import { CategoryIcon } from "./category-icon";
@@ -25,6 +25,8 @@ const NAV = [
   { href: "/categories", label: "Kategorien", icon: Tags },
   { href: "/providers", label: "Anbieter", icon: Building2 },
   { href: "/incomplete", label: "Unvollständige Accounts", icon: CircleAlert },
+  { href: "/shares", label: "Freigaben", icon: Link2 },
+  { href: "/import", label: "Import", icon: Upload },
   { href: "/settings", label: "Einstellungen", icon: Settings },
 ];
 

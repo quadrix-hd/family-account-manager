@@ -10,9 +10,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { AccountActions } from "./account-actions";
+import { SecretsCard } from "@/components/vault/secrets-card";
+import { features, listShares } from "@/lib/baserow/repository";
+import { appConfig } from "@/lib/env";
 import { loadAccountRows } from "@/lib/domain/view-models";
 import { ISSUE_LABELS } from "@/lib/domain/completeness";
-import { formatDate, hostname, relativeTime } from "@/lib/utils";
+import { formatDate, hostname, relativeTime, safeHref } from "@/lib/utils";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -47,6 +50,9 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
   if (!a) notFound();
   const provider = a.provider ? snap.providers.find((p) => p.id === a.provider!.id) : undefined;
   const person = a.person ? snap.persons.find((p) => p.id === a.person!.id) : undefined;
+  const envelope = snap.accounts.find((x) => x.id === a.id)?.secret || null;
+  const feats = features();
+  const activeShares = feats.shares ? await listShares().then((l) => l.filter((x) => x.accountRowId === a.id && x.active).length, () => 0) : 0;
   const siblings = person ? rows.filter((r) => r.person?.id === person.id && r.id !== a.id && !r.archived).slice(0, 5) : [];
 
   return (
@@ -85,6 +91,13 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="grid gap-4 lg:col-span-2">
+          <SecretsCard
+            source={{ accountId: a.id, title: a.name, provider: a.provider?.name, loginUrl: a.effectiveLoginUrl || undefined, username: a.username || undefined, email: a.loginEmail || undefined }}
+            envelope={envelope}
+            publicUrl={appConfig.publicUrl}
+            activeShares={activeShares}
+            sharesEnabled={feats.shares}
+          />
           <Card>
             <CardHeader><CardTitle>Login</CardTitle></CardHeader>
             <CardContent className="pt-1">
@@ -173,7 +186,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
               <CardHeader><CardTitle>{provider.name}</CardTitle></CardHeader>
               <CardContent className="grid gap-2 text-sm">
                 {provider.description ? <p className="text-muted-foreground">{provider.description}</p> : null}
-                {provider.website ? <a href={provider.website} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{hostname(provider.website)}</a> : null}
+                {safeHref(provider.website) ? <a href={safeHref(provider.website)} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{hostname(provider.website)}</a> : null}
               </CardContent>
             </Card>
           ) : null}

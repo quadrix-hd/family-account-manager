@@ -5,7 +5,7 @@ import { accountIssues, completenessScore, effectiveLoginUrl } from "./completen
 import type { Account, IssueKey, Provider, Snapshot } from "@/lib/types";
 
 /** Account angereichert um abgeleitete Infos – wird an Client-Komponenten übergeben. */
-export type AccountRow = Account & {
+export type AccountRow = Omit<Account, "secret"> & {
   issues: IssueKey[];
   score: number;
   effectiveLoginUrl: string;
@@ -27,8 +27,11 @@ export function enrich(snap: Snapshot): AccountRow[] {
   return snap.accounts.map((a) => {
     const issues = accountIssues(a, providers, disabled);
     const cat = a.category ? cats.get(a.category.id) : undefined;
+    // Chiffretext nicht an Listen/Client weiterreichen – nur hasSecret
+    const { secret: _secret, ...rest } = a;
+    void _secret;
     return {
-      ...a,
+      ...rest,
       issues,
       score: completenessScore(issues, disabled),
       effectiveLoginUrl: effectiveLoginUrl(a, providers),

@@ -1,6 +1,6 @@
 import "server-only";
 import { fieldName as fn, type TableKey } from "./schema";
-import type { Account, Category, FileRef, Person, Provider, Ref } from "@/lib/types";
+import type { Account, Category, FileRef, Person, Provider, Ref, Share } from "@/lib/types";
 
 /** Rohe Baserow-Zeile mit user_field_names=true */
 export type RawRow = { id: number } & Record<string, unknown>;
@@ -44,6 +44,8 @@ export function toAccount(row: RawRow): Account {
     accountStatus: select(g("accountStatus")),
     recovery: str(g("recovery")),
     passwordManagerRef: str(g("passwordManagerRef")),
+    secret: str(g("secret")),
+    hasSecret: str(g("secret")).startsWith("v1."),
     notes: str(g("notes")),
     archived: g("archived") === true,
     createdAt: str(g("createdAt")) || null,
@@ -94,5 +96,30 @@ export function toProvider(row: RawRow): Provider {
     notes: str(g("notes")),
     category: firstLink(g("category")),
     accountIds: links(g("accounts")).map((r) => r.id),
+  };
+}
+
+export function toShare(row: RawRow): Share {
+  const g = getter("shares", row);
+  const expiresAt = str(g("expiresAt")) || null;
+  const maxViews = num(g("maxViews"));
+  const views = num(g("views")) ?? 0;
+  const revoked = g("revoked") === true;
+  const hasCipher = str(g("ciphertext")).length > 0;
+  const active =
+    !revoked && hasCipher && (!expiresAt || Date.parse(expiresAt) > Date.now()) && (maxViews === null || views < maxViews);
+  return {
+    id: row.id,
+    token: str(g("token")),
+    label: str(g("label")),
+    accountRowId: num(g("accountRowId")),
+    hasPassphrase: !!str(g("passSalt")),
+    expiresAt,
+    maxViews,
+    views,
+    revoked,
+    lastViewedAt: str(g("lastViewedAt")) || null,
+    createdAt: str(g("createdAt")) || null,
+    active,
   };
 }

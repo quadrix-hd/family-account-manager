@@ -14,6 +14,9 @@ const baserowSchema = z.object({
   BASEROW_PERSONS_TABLE_ID: intId,
   BASEROW_CATEGORIES_TABLE_ID: intId,
   BASEROW_PROVIDERS_TABLE_ID: intId,
+  // Optional (ab v1.1): Tresor-Metadaten und Freigabe-Links
+  BASEROW_SHARES_TABLE_ID: z.union([z.literal(""), intId]).optional().transform((v) => (v ? v : undefined)),
+  BASEROW_SYSTEM_TABLE_ID: z.union([z.literal(""), intId]).optional().transform((v) => (v ? v : undefined)),
 });
 
 const authSchema = z.object({
@@ -73,6 +76,19 @@ export const appConfig = {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
+  },
+  /**
+   * Anzahl vertrauenswürdiger Reverse-Proxys vor der App. Die Client-IP wird von RECHTS aus
+   * X-Forwarded-For gelesen (der linke Teil kann vom Client gefälscht werden).
+   * Pangolin/Traefik, Caddy, NPM direkt davor = 1. Ohne Proxy = 0.
+   */
+  get trustProxyHops() {
+    const n = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 1;
+  },
+  /** Öffentliche Basis-URL (für Freigabe-Links). Leer = aus der Anfrage ableiten. */
+  get publicUrl() {
+    return (process.env.PUBLIC_URL || "").replace(/\/+$/, "");
   },
   get appName() {
     return process.env.APP_NAME || "Family Accounts";

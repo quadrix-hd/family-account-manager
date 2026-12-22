@@ -212,9 +212,15 @@ function fieldPayload(def, tables) {
     case "last_modified":
       Object.assign(p, { date_include_time: true, date_format: "EU", date_time_format: "24" });
       break;
+    case "date":
+      Object.assign(p, { date_include_time: true, date_format: "ISO", date_time_format: "24" });
+      break;
+    case "number":
+      Object.assign(p, { number_decimal_places: 0, number_negative: false });
+      break;
     case "link_row":
       p.link_row_table_id = tables[def.target].id;
-      p.has_related_field = true;
+      p.has_related_field = !!def.related;
       if (def.single) p.link_row_multiple_relationships = false;
       break;
   }
@@ -397,6 +403,8 @@ try {
     BASEROW_PERSONS_TABLE_ID: tables.persons.id,
     BASEROW_CATEGORIES_TABLE_ID: tables.categories.id,
     BASEROW_PROVIDERS_TABLE_ID: tables.providers.id,
+    BASEROW_SHARES_TABLE_ID: tables.shares.id,
+    BASEROW_SYSTEM_TABLE_ID: tables.system.id,
     ...(tokenKey ? { BASEROW_API_TOKEN: tokenKey } : {}),
   };
 

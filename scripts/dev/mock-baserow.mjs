@@ -114,6 +114,14 @@ function cellIn(f, value) {
     case "url":
       if (value && !/^https?:\/\//.test(value) && !/^[\w-]+\.[\w.-]+/.test(value)) throw new Error(`${f.name}: ungültige URL`);
       return value ?? "";
+    case "number":
+      if (value === null || value === "" || value === undefined) return null;
+      if (Number.isNaN(Number(value))) throw new Error(`${f.name}: keine Zahl`);
+      return String(Math.trunc(Number(value)));
+    case "date":
+      if (!value) return null;
+      if (Number.isNaN(Date.parse(value))) throw new Error(`${f.name}: kein Datum`);
+      return new Date(value).toISOString();
     case "created_on":
     case "last_modified":
     case "autonumber":
@@ -146,7 +154,7 @@ function newRow(tid) {
 
 function createField(tid, body) {
   if (tableFields(tid).some((f) => f.name === body.name)) throw Object.assign(new Error("ERROR_FIELD_WITH_SAME_NAME_ALREADY_EXISTS"), { code: 400 });
-  const known = ["text", "long_text", "url", "email", "phone_number", "boolean", "file", "single_select", "created_on", "last_modified", "autonumber", "link_row"];
+  const known = ["text", "long_text", "url", "email", "phone_number", "boolean", "file", "single_select", "created_on", "last_modified", "autonumber", "link_row", "number", "date"];
   if (!known.includes(body.type)) throw Object.assign(new Error("ERROR_FIELD_TYPE_DOES_NOT_EXIST"), { code: 400 });
   const f = {
     id: id(), table_id: tid, name: body.name, type: body.type, primary: !!body.primary,

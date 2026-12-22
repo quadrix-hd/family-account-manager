@@ -8,8 +8,10 @@ Selfhosted Admin-Dashboard zur zentralen Dokumentation aller Accounts, Logins un
 - Familienmitglieder (mit Avatar), Anbieter (mit Logo und Standard-Login-URL), Kategorien (Icon + Farbe)
 - Automatische Erkennung fehlender Infos (Login-E-Mail, Benutzername, Passwortstatus, Inhaber, Recovery, Login-URL)
 - Globale Suche mit **Ctrl/Cmd + K**
-- Login mit Rate-Limit, signierte httpOnly-Session, API-Token nur serverseitig
-- **Keine Passwörter in der Datenbank** – nur Passwortstatus und ein Verweis auf den Passwortmanager
+- **Tresor mit Ende-zu-Ende-Verschlüsselung:** Passwort, 2FA (mit Live-Code) und geheime Notizen werden im Browser verschlüsselt, Baserow sieht nur Chiffretext
+- **Freigabe-Links:** Zugangsdaten per Link teilen, Ende-zu-Ende-verschlüsselt, mit Ablauf, Einmal-Abruf und optionaler Passphrase
+- **Import** aus Chrome, Edge, Firefox, Safari/iPhone und Bitwarden inkl. verschlüsselter Passwörter, dazu ein Katalog mit über 180 Anbietern
+- Login mit Rate-Limit, serverseitig widerrufbare Sessions, API-Token nur serverseitig
 - Dark Mode (Standard) und Light Mode, responsive mit mobilem Drawer
 
 ## Schnellstart
@@ -30,6 +32,7 @@ cp .env.example .env && chmod 600 .env
 docker compose build
 docker compose run --rm -it dashboard node scripts/hash-password.mjs     # → ADMIN_PASSWORD_HASH + SESSION_SECRET in .env
 docker compose run --rm -it dashboard node scripts/setup-baserow.mjs     # → Tabellen, Felder, Token, Table-IDs → in .env
+# PUBLIC_URL (für Freigabe-Links) und TRUST_PROXY_HOPS in .env setzen
 docker compose up -d
 # → http://127.0.0.1:3000 (bzw. über den Reverse Proxy)
 ```
@@ -44,7 +47,8 @@ Ausführlich: **[docs/01-installation.md](docs/01-installation.md)**
 | [02 – Baserow-Einrichtung](docs/02-baserow-einrichtung.md) | Automatisches Setup-Skript, manuelle Einrichtung, Felder/Typen, Token, Table-IDs, Verbindungstest |
 | [03 – Backup & Wartung](docs/03-backup-wartung.md) | Backups, Restore, Updates, Serverumzug |
 | [04 – Reverse Proxy & Netzwerk](docs/04-reverse-proxy-netzwerk.md) | HTTPS, Pangolin/Caddy/NPM, Baserow auf anderem Host |
-| [05 – Architektur & Sicherheit](docs/05-architektur-sicherheit.md) | Aufbau, technische Entscheidungen, Sicherheitskonzept |
+| [05 – Architektur & Sicherheit](docs/05-architektur-sicherheit.md) | Aufbau, technische Entscheidungen, Sicherheitskonzept, Krypto-Design |
+| [06 – Update](docs/06-update.md) | Update auf neue Versionen (inkl. 1.0 → 1.1) |
 
 ## Projektstruktur
 

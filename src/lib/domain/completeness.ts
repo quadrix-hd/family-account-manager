@@ -1,4 +1,5 @@
 import type { Account, IssueKey, Provider } from "@/lib/types";
+import { safeHref } from "@/lib/utils";
 
 /** Erkennung fehlender Informationen. Pure Functions – laufen auf Server und Client. */
 export const ISSUE_LABELS: Record<IssueKey, string> = {
@@ -13,7 +14,7 @@ export const ISSUE_LABELS: Record<IssueKey, string> = {
 export const ISSUE_KEYS = Object.keys(ISSUE_LABELS) as IssueKey[];
 
 export function accountIssues(
-  a: Account,
+  a: Pick<Account, "loginEmail" | "username" | "passwordStatus" | "hasSecret" | "person" | "recovery" | "loginUrl" | "provider">,
   providerById: Map<number, Provider> | undefined,
   disabled: string[] = [],
 ): IssueKey[] {
@@ -21,10 +22,11 @@ export function accountIssues(
   const on = (k: IssueKey) => !disabled.includes(k);
   if (on("loginEmail") && !a.loginEmail.trim()) out.push("loginEmail");
   if (on("username") && !a.username.trim()) out.push("username");
-  if (on("password") && (!a.passwordStatus || a.passwordStatus === "Unbekannt")) out.push("password");
+  if (on("password") && !a.hasSecret && (!a.passwordStatus || a.passwordStatus === "Unbekannt")) out.push("password");
   if (on("owner") && !a.person) out.push("owner");
   if (on("recovery") && !a.recovery.trim()) out.push("recovery");
-  const providerLogin = a.provider ? providerById?.get(a.provider.id)?.loginUrl : "";
+  const prov = a.provider ? providerById?.get(a.provider.id) : undefined;
+  const providerLogin = prov?.loginUrl || prov?.website || "";
   if (on("loginUrl") && !a.loginUrl.trim() && !providerLogin) out.push("loginUrl");
   return out;
 }
@@ -36,8 +38,7 @@ export function completenessScore(issues: IssueKey[], disabled: string[] = []): 
 }
 
 /** Effektive Login-URL: Account überschreibt Anbieter */
-export function effectiveLoginUrl(a: Account, providerById?: Map<number, Provider>): string {
-  const raw = a.loginUrl || (a.provider ? providerById?.get(a.provider.id)?.loginUrl : "") || "";
-  if (!raw) return "";
-  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+export function effectiveLoginUrl(a: Pick<Account, "loginUrl" | "provider">, providerById?: Map<number, Provider>): string {
+  const prov = a.provider ? providerById?.get(a.provider.id) : undefined;
+  return safeHref(a.loginUrl || prov?.loginUrl || prov?.website || "");
 }

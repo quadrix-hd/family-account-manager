@@ -57,3 +57,16 @@ export function hostname(url: string): string {
     return url;
   }
 }
+
+/** Nur http(s)-Links zulassen (verhindert javascript:/data:-URLs aus Baserow-Daten) */
+export function safeHref(raw: string | null | undefined): string {
+  const v = (raw ?? "").trim();
+  if (!v) return "";
+  const withProto = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : `https://${v}`;
+  try {
+    const u = new URL(withProto);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.toString() : "";
+  } catch {
+    return "";
+  }
+}

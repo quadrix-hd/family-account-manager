@@ -84,6 +84,32 @@ Das Skript ist **idempotent**: Vorhandene Tabellen und Felder erkennt es und lä
 | Erstellt am | Erstellt am (mit Uhrzeit) |
 | Zuletzt aktualisiert | Zuletzt geändert (mit Uhrzeit) |
 
+### Freigaben (ab 1.1)
+| Feld | Typ |
+|---|---|
+| Token | Primärfeld (Text) |
+| Bezeichnung | Einzeiliger Text |
+| Account-Zeile | Zahl (0 Nachkommastellen) |
+| Chiffretext | Langer Text |
+| Passphrase-Salt | Einzeiliger Text |
+| Läuft ab | Datum (mit Uhrzeit) |
+| Max. Aufrufe | Zahl |
+| Aufrufe | Zahl |
+| Widerrufen | Boolean |
+| Zuletzt geöffnet | Datum (mit Uhrzeit) |
+| Erstellt am | Erstellt am |
+
+### System (ab 1.1)
+| Feld | Typ |
+|---|---|
+| Schlüssel | Primärfeld (Text) |
+| Wert | Langer Text |
+
+Dazu kommen in **Accounts** das Feld `Tresor (verschlüsselt)` (Langer Text) und beim Passwortstatus die Option `Im Tresor gespeichert`.
+
+> Die Felder „Tresor (verschlüsselt)“, „Chiffretext“ und die Zeile `vault` in „System“ enthalten nur verschlüsselte Daten.
+> **Nicht von Hand bearbeiten.** Wird der Inhalt verändert, lässt er sich nicht mehr entschlüsseln.
+
 **Relationen:** Beim Link-Feld „Gegenfeld in verknüpfter Tabelle erstellen“ anhaken. Wenn deine Baserow-Version die Option hat, „Mehrere Verknüpfungen erlauben“ **deaktivieren**, damit ein Account z. B. genau eine Person hat. Die App nutzt ohnehin nur den ersten Link.
 
 > Feldnamen anders haben wollen? Dann `schema/baserow-schema.json` anpassen und das Image neu bauen. App und Setup-Skript lesen beide diese Datei.
@@ -113,6 +139,8 @@ BASEROW_ACCOUNTS_TABLE_ID=…
 BASEROW_PERSONS_TABLE_ID=…
 BASEROW_CATEGORIES_TABLE_ID=…
 BASEROW_PROVIDERS_TABLE_ID=…
+BASEROW_SHARES_TABLE_ID=…
+BASEROW_SYSTEM_TABLE_ID=…
 ```
 
 Danach `docker compose up -d`. Umgebungsvariablen werden nur beim Containerstart gelesen.

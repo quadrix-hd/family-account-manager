@@ -1,7 +1,7 @@
 import schemaJson from "../../../schema/baserow-schema.json";
 
 /** Typisierter Zugriff auf schema/baserow-schema.json (gemeinsam mit dem Setup-Skript). */
-export type TableKey = "accounts" | "persons" | "categories" | "providers";
+export type TableKey = "accounts" | "persons" | "categories" | "providers" | "shares" | "system";
 
 type FieldDef = {
   key: string;
@@ -12,7 +12,7 @@ type FieldDef = {
   related?: { key: string; name: string };
 };
 
-type TableDef = { name: string; primary: { key: string; name: string }; fields: FieldDef[] };
+type TableDef = { name: string; optionalTable?: boolean; primary: { key: string; name: string }; fields: FieldDef[] };
 
 export const schema = schemaJson as unknown as {
   database: string;

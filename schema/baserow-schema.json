@@ -4,67 +4,162 @@
   "tables": {
     "categories": {
       "name": "Kategorien",
-      "primary": { "key": "name", "name": "Name" },
+      "primary": {
+        "key": "name",
+        "name": "Name"
+      },
       "fields": [
-        { "key": "description", "name": "Beschreibung", "type": "long_text" },
-        { "key": "icon", "name": "Icon", "type": "text" },
-        { "key": "color", "name": "Farbe", "type": "text" }
+        {
+          "key": "description",
+          "name": "Beschreibung",
+          "type": "long_text"
+        },
+        {
+          "key": "icon",
+          "name": "Icon",
+          "type": "text"
+        },
+        {
+          "key": "color",
+          "name": "Farbe",
+          "type": "text"
+        }
       ]
     },
     "persons": {
       "name": "Personen",
-      "primary": { "key": "name", "name": "Name" },
+      "primary": {
+        "key": "name",
+        "name": "Name"
+      },
       "fields": [
-        { "key": "personId", "name": "Personen-ID", "type": "autonumber", "optional": true },
-        { "key": "avatar", "name": "Avatar", "type": "file" },
-        { "key": "emails", "name": "E-Mail-Adressen", "type": "long_text" },
-        { "key": "phone", "name": "Telefonnummer", "type": "phone_number" },
-        { "key": "relation", "name": "Beziehung", "type": "text" },
-        { "key": "notes", "name": "Notizen", "type": "long_text" }
+        {
+          "key": "personId",
+          "name": "Personen-ID",
+          "type": "autonumber",
+          "optional": true
+        },
+        {
+          "key": "avatar",
+          "name": "Avatar",
+          "type": "file"
+        },
+        {
+          "key": "emails",
+          "name": "E-Mail-Adressen",
+          "type": "long_text"
+        },
+        {
+          "key": "phone",
+          "name": "Telefonnummer",
+          "type": "phone_number"
+        },
+        {
+          "key": "relation",
+          "name": "Beziehung",
+          "type": "text"
+        },
+        {
+          "key": "notes",
+          "name": "Notizen",
+          "type": "long_text"
+        }
       ]
     },
     "providers": {
       "name": "Anbieter",
-      "primary": { "key": "name", "name": "Name" },
+      "primary": {
+        "key": "name",
+        "name": "Name"
+      },
       "fields": [
-        { "key": "website", "name": "Website", "type": "url" },
-        { "key": "loginUrl", "name": "Login-URL", "type": "url" },
-        { "key": "logo", "name": "Logo", "type": "file" },
-        { "key": "description", "name": "Beschreibung", "type": "long_text" },
-        { "key": "notes", "name": "Notizen", "type": "long_text" },
+        {
+          "key": "website",
+          "name": "Website",
+          "type": "url"
+        },
+        {
+          "key": "loginUrl",
+          "name": "Login-URL",
+          "type": "url"
+        },
+        {
+          "key": "logo",
+          "name": "Logo",
+          "type": "file"
+        },
+        {
+          "key": "description",
+          "name": "Beschreibung",
+          "type": "long_text"
+        },
+        {
+          "key": "notes",
+          "name": "Notizen",
+          "type": "long_text"
+        },
         {
           "key": "category",
           "name": "Kategorie",
           "type": "link_row",
           "target": "categories",
           "single": true,
-          "related": { "key": "providers", "name": "Anbieter" }
+          "related": {
+            "key": "providers",
+            "name": "Anbieter"
+          }
         }
       ]
     },
     "accounts": {
       "name": "Accounts",
-      "primary": { "key": "name", "name": "Account-Name" },
+      "primary": {
+        "key": "name",
+        "name": "Account-Name"
+      },
       "fields": [
-        { "key": "accountId", "name": "Account-ID", "type": "autonumber", "optional": true },
+        {
+          "key": "accountId",
+          "name": "Account-ID",
+          "type": "autonumber",
+          "optional": true
+        },
         {
           "key": "provider",
           "name": "Anbieter",
           "type": "link_row",
           "target": "providers",
           "single": true,
-          "related": { "key": "accounts", "name": "Accounts" }
+          "related": {
+            "key": "accounts",
+            "name": "Accounts"
+          }
         },
-        { "key": "loginUrl", "name": "Login-URL", "type": "url" },
-        { "key": "username", "name": "Benutzername", "type": "text" },
-        { "key": "loginEmail", "name": "Login-E-Mail", "type": "email" },
+        {
+          "key": "loginUrl",
+          "name": "Login-URL",
+          "type": "url"
+        },
+        {
+          "key": "username",
+          "name": "Benutzername",
+          "type": "text"
+        },
+        {
+          "key": "loginEmail",
+          "name": "Login-E-Mail",
+          "type": "email"
+        },
         {
           "key": "person",
           "name": "Person",
           "type": "link_row",
           "target": "persons",
           "single": true,
-          "related": { "key": "accounts", "name": "Accounts" }
+          "related": {
+            "key": "accounts",
+            "name": "Accounts"
+          }
         },
         {
           "key": "category",
@@ -72,18 +167,41 @@
           "type": "link_row",
           "target": "categories",
           "single": true,
-          "related": { "key": "accounts", "name": "Accounts" }
+          "related": {
+            "key": "accounts",
+            "name": "Accounts"
+          }
         },
-        { "key": "customerNumber", "name": "Kunden-/Vertragsnummer", "type": "text" },
+        {
+          "key": "customerNumber",
+          "name": "Kunden-/Vertragsnummer",
+          "type": "text"
+        },
         {
           "key": "passwordStatus",
           "name": "Passwortstatus",
           "type": "single_select",
           "options": [
-            { "value": "Bekannt", "color": "green" },
-            { "value": "Unbekannt", "color": "red" },
-            { "value": "Muss zurückgesetzt werden", "color": "orange" },
-            { "value": "Im Passwortmanager gespeichert", "color": "blue" }
+            {
+              "value": "Bekannt",
+              "color": "green"
+            },
+            {
+              "value": "Unbekannt",
+              "color": "red"
+            },
+            {
+              "value": "Muss zurückgesetzt werden",
+              "color": "orange"
+            },
+            {
+              "value": "Im Passwortmanager gespeichert",
+              "color": "blue"
+            },
+            {
+              "value": "Im Tresor gespeichert",
+              "color": "purple"
+            }
           ]
         },
         {
@@ -91,9 +209,18 @@
           "name": "2FA-Status",
           "type": "single_select",
           "options": [
-            { "value": "Aktiv", "color": "green" },
-            { "value": "Inaktiv", "color": "orange" },
-            { "value": "Unbekannt", "color": "light-gray" }
+            {
+              "value": "Aktiv",
+              "color": "green"
+            },
+            {
+              "value": "Inaktiv",
+              "color": "orange"
+            },
+            {
+              "value": "Unbekannt",
+              "color": "light-gray"
+            }
           ]
         },
         {
@@ -101,37 +228,224 @@
           "name": "Accountstatus",
           "type": "single_select",
           "options": [
-            { "value": "Aktiv", "color": "green" },
-            { "value": "Inaktiv", "color": "light-gray" },
-            { "value": "Gesperrt", "color": "red" },
-            { "value": "Unbekannt", "color": "gray" },
-            { "value": "Wird überprüft", "color": "yellow" }
+            {
+              "value": "Aktiv",
+              "color": "green"
+            },
+            {
+              "value": "Inaktiv",
+              "color": "light-gray"
+            },
+            {
+              "value": "Gesperrt",
+              "color": "red"
+            },
+            {
+              "value": "Unbekannt",
+              "color": "gray"
+            },
+            {
+              "value": "Wird überprüft",
+              "color": "yellow"
+            }
           ]
         },
-        { "key": "recovery", "name": "Recovery-Methode", "type": "long_text" },
-        { "key": "passwordManagerRef", "name": "Passwortmanager-Verweis", "type": "text" },
-        { "key": "notes", "name": "Notizen", "type": "long_text" },
-        { "key": "archived", "name": "Archiviert", "type": "boolean" },
-        { "key": "createdAt", "name": "Erstellt am", "type": "created_on" },
-        { "key": "updatedAt", "name": "Zuletzt aktualisiert", "type": "last_modified" }
+        {
+          "key": "recovery",
+          "name": "Recovery-Methode",
+          "type": "long_text"
+        },
+        {
+          "key": "passwordManagerRef",
+          "name": "Passwortmanager-Verweis",
+          "type": "text"
+        },
+        {
+          "key": "secret",
+          "name": "Tresor (verschlüsselt)",
+          "type": "long_text",
+          "$comment": "Ende-zu-Ende-verschlüsselt im Browser (AES-256-GCM). Nicht von Hand bearbeiten."
+        },
+        {
+          "key": "notes",
+          "name": "Notizen",
+          "type": "long_text"
+        },
+        {
+          "key": "archived",
+          "name": "Archiviert",
+          "type": "boolean"
+        },
+        {
+          "key": "createdAt",
+          "name": "Erstellt am",
+          "type": "created_on"
+        },
+        {
+          "key": "updatedAt",
+          "name": "Zuletzt aktualisiert",
+          "type": "last_modified"
+        }
+      ]
+    },
+    "shares": {
+      "name": "Freigaben",
+      "optionalTable": true,
+      "primary": {
+        "key": "token",
+        "name": "Token"
+      },
+      "fields": [
+        {
+          "key": "label",
+          "name": "Bezeichnung",
+          "type": "text"
+        },
+        {
+          "key": "accountRowId",
+          "name": "Account-Zeile",
+          "type": "number"
+        },
+        {
+          "key": "ciphertext",
+          "name": "Chiffretext",
+          "type": "long_text"
+        },
+        {
+          "key": "passSalt",
+          "name": "Passphrase-Salt",
+          "type": "text"
+        },
+        {
+          "key": "expiresAt",
+          "name": "Läuft ab",
+          "type": "date"
+        },
+        {
+          "key": "maxViews",
+          "name": "Max. Aufrufe",
+          "type": "number"
+        },
+        {
+          "key": "views",
+          "name": "Aufrufe",
+          "type": "number"
+        },
+        {
+          "key": "revoked",
+          "name": "Widerrufen",
+          "type": "boolean"
+        },
+        {
+          "key": "lastViewedAt",
+          "name": "Zuletzt geöffnet",
+          "type": "date"
+        },
+        {
+          "key": "createdAt",
+          "name": "Erstellt am",
+          "type": "created_on"
+        }
+      ]
+    },
+    "system": {
+      "name": "System",
+      "optionalTable": true,
+      "primary": {
+        "key": "key",
+        "name": "Schlüssel"
+      },
+      "fields": [
+        {
+          "key": "value",
+          "name": "Wert",
+          "type": "long_text"
+        }
       ]
     }
   },
-  "tableOrder": ["categories", "persons", "providers", "accounts"],
+  "tableOrder": [
+    "categories",
+    "persons",
+    "providers",
+    "accounts",
+    "shares",
+    "system"
+  ],
   "seed": {
     "categories": [
-      { "name": "E-Mail", "icon": "mail", "color": "blue", "description": "E-Mail-Postfächer und Mail-Provider" },
-      { "name": "Shopping", "icon": "shopping-cart", "color": "amber", "description": "Online-Shops und Marktplätze" },
-      { "name": "Streaming", "icon": "tv", "color": "rose", "description": "Video-, Musik- und Podcast-Dienste" },
-      { "name": "Versicherungen", "icon": "shield", "color": "emerald", "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw." },
-      { "name": "Banken", "icon": "landmark", "color": "teal", "description": "Girokonten, Kreditkarten, Depots" },
-      { "name": "Behörden", "icon": "building-2", "color": "slate", "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung" },
-      { "name": "Mobilfunk", "icon": "smartphone", "color": "violet", "description": "Handyverträge und Prepaid" },
-      { "name": "Internet", "icon": "wifi", "color": "sky", "description": "Internet- und Festnetzanschluss" },
-      { "name": "Smart Home", "icon": "house", "color": "lime", "description": "Smart-Home-Geräte und Apps" },
-      { "name": "Social Media", "icon": "users", "color": "pink", "description": "Soziale Netzwerke und Messenger" },
-      { "name": "Gaming", "icon": "gamepad-2", "color": "indigo", "description": "Spieleplattformen und Konsolen" },
-      { "name": "Sonstiges", "icon": "folder", "color": "zinc", "description": "Alles andere" }
+      {
+        "name": "E-Mail",
+        "icon": "mail",
+        "color": "blue",
+        "description": "E-Mail-Postfächer und Mail-Provider"
+      },
+      {
+        "name": "Shopping",
+        "icon": "shopping-cart",
+        "color": "amber",
+        "description": "Online-Shops und Marktplätze"
+      },
+      {
+        "name": "Streaming",
+        "icon": "tv",
+        "color": "rose",
+        "description": "Video-, Musik- und Podcast-Dienste"
+      },
+      {
+        "name": "Versicherungen",
+        "icon": "shield",
+        "color": "emerald",
+        "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw."
+      },
+      {
+        "name": "Banken",
+        "icon": "landmark",
+        "color": "teal",
+        "description": "Girokonten, Kreditkarten, Depots"
+      },
+      {
+        "name": "Behörden",
+        "icon": "building-2",
+        "color": "slate",
+        "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung"
+      },
+      {
+        "name": "Mobilfunk",
+        "icon": "smartphone",
+        "color": "violet",
+        "description": "Handyverträge und Prepaid"
+      },
+      {
+        "name": "Internet",
+        "icon": "wifi",
+        "color": "sky",
+        "description": "Internet- und Festnetzanschluss"
+      },
+      {
+        "name": "Smart Home",
+        "icon": "house",
+        "color": "lime",
+        "description": "Smart-Home-Geräte und Apps"
+      },
+      {
+        "name": "Social Media",
+        "icon": "users",
+        "color": "pink",
+        "description": "Soziale Netzwerke und Messenger"
+      },
+      {
+        "name": "Gaming",
+        "icon": "gamepad-2",
+        "color": "indigo",
+        "description": "Spieleplattformen und Konsolen"
+      },
+      {
+        "name": "Sonstiges",
+        "icon": "folder",
+        "color": "zinc",
+        "description": "Alles andere"
+      }
     ]
   }
 }

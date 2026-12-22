@@ -6,7 +6,7 @@ import { SignJWT, jwtVerify } from "jose";
  */
 export const SESSION_COOKIE = "fam_session";
 
-export type SessionPayload = { sub: string; pv: string };
+export type SessionPayload = { sub: string; pv: string; jti: string };
 
 const key = (secret: string) => new TextEncoder().encode(secret);
 
@@ -19,6 +19,7 @@ export async function signSession(p: SessionPayload, secret: string, maxAgeSecon
   return new SignJWT({ pv: p.pv })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(p.sub)
+    .setJti(p.jti)
     .setIssuedAt()
     .setExpirationTime(Math.floor(Date.now() / 1000) + maxAgeSeconds)
     .setAudience("family-account-manager")
@@ -34,7 +35,8 @@ export async function verifySessionToken(token: string | undefined): Promise<Ses
     const { payload } = await jwtVerify(token, key(secret), { algorithms: ["HS256"], audience: "family-account-manager" });
     if (payload.sub !== user) return null;
     if (payload.pv !== (await passwordFingerprint(hash))) return null;
-    return { sub: payload.sub, pv: String(payload.pv) };
+    if (!payload.jti) return null;
+    return { sub: payload.sub, pv: String(payload.pv), jti: payload.jti };
   } catch {
     return null;
   }

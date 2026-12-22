@@ -4,13 +4,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Badge } from "@/components/ui/badge";
 import { ThemeSwitcher } from "@/components/theme";
 import { SettingsActions } from "./settings-actions";
+import { VaultSettings } from "./vault-settings";
+import { SessionsActions } from "./sessions";
+import { listSessions } from "@/lib/auth/session-store";
+import { LockKeyhole, MonitorSmartphone } from "lucide-react";
 import { baserow, BaserowError } from "@/lib/baserow/client";
-import { getFields, getSnapshot, tableId } from "@/lib/baserow/repository";
+import { features, getFields, getSnapshot, tableId } from "@/lib/baserow/repository";
 import { expectedFields, schema, type TableKey } from "@/lib/baserow/schema";
 import { ISSUE_KEYS, ISSUE_LABELS } from "@/lib/domain/completeness";
 import { appConfig, baserowEnv } from "@/lib/env";
 import { requireSession } from "@/lib/auth/session";
-import { formatDate } from "@/lib/utils";
+import { formatDate, relativeTime } from "@/lib/utils";
 import pkg from "../../../../package.json";
 
 export const metadata = { title: "Einstellungen" };
@@ -18,7 +22,13 @@ export const metadata = { title: "Einstellungen" };
 async function schemaCheck() {
   const out: { key: TableKey; name: string; id: number; missing: string[]; wrongType: string[]; error?: string }[] = [];
   for (const key of Object.keys(schema.tables) as TableKey[]) {
-    const id = tableId(key);
+    let id: number;
+    try {
+      id = tableId(key);
+    } catch {
+      out.push({ key, name: schema.tables[key].name, id: 0, missing: [], wrongType: [], error: "nicht konfiguriert (Table-ID fehlt in .env)" });
+      continue;
+    }
     try {
       const fields = await getFields(key, true);
       const missing: string[] = [];
@@ -42,6 +52,8 @@ export default async function SettingsPage() {
   const env = baserowEnv();
   const [ping, checks, snap] = await Promise.all([baserow.ping(tableId("accounts")), schemaCheck(), getSnapshot()]);
   const disabled = appConfig.disabledChecks;
+  const feats = features();
+  const sessions = listSessions();
   const allOk = checks.every((c) => !c.error && !c.missing.length && !c.wrongType.length);
 
   return (
@@ -62,6 +74,8 @@ export default async function SettingsPage() {
               <div><dt className="text-xs text-muted-foreground">BASEROW_URL</dt><dd className="font-mono text-[13px]">{env.BASEROW_URL}</dd></div>
               <div><dt className="text-xs text-muted-foreground">BASEROW_API_TOKEN</dt><dd className="font-mono text-[13px]">{"•".repeat(12)}{env.BASEROW_API_TOKEN.slice(-4)}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Daten geladen</dt><dd>{formatDate(new Date(snap.loadedAt).toISOString(), true)} · Cache {appConfig.cacheTtlMs / 1000} s</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Öffentliche URL (Freigabe-Links)</dt><dd className="font-mono text-[13px]">{appConfig.publicUrl || "– (aus Aufruf abgeleitet, PUBLIC_URL setzen!)"}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Vertrauenswürdige Proxys</dt><dd>TRUST_PROXY_HOPS = {appConfig.trustProxyHops}</dd></div>
               <div><dt className="text-xs text-muted-foreground">Datensätze</dt><dd>{snap.accounts.length} Accounts · {snap.persons.length} Personen · {snap.providers.length} Anbieter · {snap.categories.length} Kategorien</dd></div>
             </dl>
             <SettingsActions />
@@ -94,6 +108,35 @@ export default async function SettingsPage() {
                 Fehlende Felder ergänzt das Setup-Skript automatisch: <code className="font-mono">docker compose run --rm dashboard node scripts/setup-baserow.mjs --no-token</code>
               </p>
             ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2"><LockKeyhole className="size-4 text-primary" />Tresor (Ende-zu-Ende-Verschlüsselung)</CardTitle>
+              <CardDescription>Passwörter, 2FA-Secrets und geheime Notizen werden im Browser verschlüsselt. Der Server kennt weder Master-Passwort noch Schlüssel.</CardDescription>
+            </div>
+          </CardHeader>
+          <CardContent>{feats.vault ? <VaultSettings /> : <p className="text-sm text-muted-foreground">Nicht eingerichtet – Setup-Skript mit <code className="font-mono">--no-token</code> erneut ausführen und <code className="font-mono">BASEROW_SYSTEM_TABLE_ID</code> / <code className="font-mono">BASEROW_SHARES_TABLE_ID</code> eintragen.</p>}</CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div>
+              <CardTitle className="flex items-center gap-2"><MonitorSmartphone className="size-4 text-primary" />Aktive Sitzungen</CardTitle>
+              <CardDescription>Abmelden widerruft eine Sitzung sofort. Ein Neustart des Containers meldet alle ab.</CardDescription>
+            </div>
+            <SessionsActions others={Math.max(0, sessions.length - 1)} />
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            {sessions.map((x) => (
+              <div key={x.jti} className="flex flex-col gap-0.5 rounded-lg border bg-background/40 px-3 py-2 text-sm sm:flex-row sm:items-center sm:gap-3">
+                <span className="font-medium">{x.jti === session.jti ? "Diese Sitzung" : "Andere Sitzung"}</span>
+                <span className="truncate text-xs text-muted-foreground sm:flex-1">{x.userAgent.replace(/\(.*?\)/, "").slice(0, 80) || "unbekannter Browser"}</span>
+                <span className="text-xs text-muted-foreground">IP {x.ip} · seit {relativeTime(new Date(x.createdAt).toISOString())}</span>
+              </div>
+            ))}
           </CardContent>
         </Card>
 

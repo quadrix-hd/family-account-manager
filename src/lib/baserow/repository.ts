@@ -1,9 +1,9 @@
 import "server-only";
 import { baserow, type BaserowField } from "./client";
-import { toAccount, toCategory, toPerson, toProvider, type RawRow } from "./mappers";
+import { toAccount, toCategory, toPerson, toProvider, toShare, type RawRow } from "./mappers";
 import { fieldName, type TableKey } from "./schema";
 import { appConfig, baserowEnv } from "@/lib/env";
-import type { Snapshot } from "@/lib/types";
+import type { Share, Snapshot } from "@/lib/types";
 
 /**
  * Repository: einzige Stelle, die Baserow-Daten liest/schreibt.
@@ -23,14 +23,33 @@ type Cache = {
 const g = globalThis as unknown as { __famCache?: Cache };
 const cache: Cache = (g.__famCache ??= { fields: {}, generation: 0 });
 
+export class FeatureDisabledError extends Error {
+  constructor(feature: string) {
+    super(
+      `${feature} ist nicht eingerichtet: BASEROW_SHARES_TABLE_ID / BASEROW_SYSTEM_TABLE_ID fehlen. ` +
+        "Setup-Skript mit --no-token erneut ausführen und die Werte in die .env übernehmen.",
+    );
+    this.name = "FeatureDisabledError";
+  }
+}
+
+export function features() {
+  const env = baserowEnv();
+  return { vault: !!env.BASEROW_SYSTEM_TABLE_ID, shares: !!env.BASEROW_SYSTEM_TABLE_ID && !!env.BASEROW_SHARES_TABLE_ID };
+}
+
 export function tableId(t: TableKey): number {
   const env = baserowEnv();
-  return {
+  const id = {
     accounts: env.BASEROW_ACCOUNTS_TABLE_ID,
     persons: env.BASEROW_PERSONS_TABLE_ID,
     categories: env.BASEROW_CATEGORIES_TABLE_ID,
     providers: env.BASEROW_PROVIDERS_TABLE_ID,
+    shares: env.BASEROW_SHARES_TABLE_ID,
+    system: env.BASEROW_SYSTEM_TABLE_ID,
   }[t];
+  if (!id) throw new FeatureDisabledError(t === "shares" ? "Freigabe-Links" : "Der Tresor");
+  return id;
 }
 
 async function load(): Promise<Snapshot> {
@@ -126,6 +145,14 @@ export async function createRow(t: TableKey, patch: FieldPatch): Promise<number>
   return row.id;
 }
 
+export async function createRows(t: TableKey, patches: FieldPatch[]): Promise<number[]> {
+  if (!patches.length) return [];
+  const payloads = await Promise.all(patches.map((p) => toPayload(t, p)));
+  const ids = await baserow.batchCreate(tableId(t), payloads);
+  invalidate();
+  return ids;
+}
+
 export async function updateRow(t: TableKey, id: number, patch: FieldPatch): Promise<void> {
   await baserow.updateRow(tableId(t), id, await toPayload(t, patch));
   invalidate();
@@ -148,4 +175,61 @@ export async function deleteRows(t: TableKey, ids: number[]): Promise<void> {
 export async function uploadImage(file: File): Promise<{ name: string }> {
   const r = await baserow.uploadFile(file);
   return { name: r.name };
+}
+
+// ------------------------------------------------------------- System ----
+/** Key/Value-Speicher in der Tabelle "System" (z. B. verschlüsselte Tresor-Metadaten). */
+async function systemRows() {
+  return baserow.listAllRows<RawRow>(tableId("system"));
+}
+
+export async function getSystemValue(key: string): Promise<string | null> {
+  const k = fieldName("system", "key");
+  const row = (await systemRows()).find((r) => r[k] === key);
+  return row ? String(row[fieldName("system", "value")] ?? "") : null;
+}
+
+export async function setSystemValue(key: string, value: string): Promise<void> {
+  const k = fieldName("system", "key");
+  const v = fieldName("system", "value");
+  const row = (await systemRows()).find((r) => r[k] === key);
+  if (row) await baserow.updateRow(tableId("system"), row.id, { [v]: value });
+  else await baserow.createRow(tableId("system"), { [k]: key, [v]: value });
+}
+
+// ------------------------------------------------------------- Shares ----
+export async function listShares(): Promise<Share[]> {
+  const rows = await baserow.listAllRows<RawRow>(tableId("shares"));
+  return rows.map(toShare).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
+}
+
+/** Rohzeile inkl. Chiffretext (nur für den Öffnen-Endpunkt) */
+export async function getShareRaw(id: number): Promise<{ share: Share; ciphertext: string; passSalt: string } | null> {
+  try {
+    const row = await baserow.getRow<RawRow>(tableId("shares"), id);
+    return {
+      share: toShare(row),
+      ciphertext: String(row[fieldName("shares", "ciphertext")] ?? ""),
+      passSalt: String(row[fieldName("shares", "passSalt")] ?? ""),
+    };
+  } catch (e) {
+    if ((e as { status?: number }).status === 404) return null;
+    throw e;
+  }
+}
+
+export async function updateShare(id: number, patch: FieldPatch) {
+  await baserow.updateRow(tableId("shares"), id, await toPayload("shares", patch));
+}
+
+export async function createShare(patch: FieldPatch): Promise<number> {
+  const row = await baserow.createRow<RawRow>(tableId("shares"), await toPayload("shares", patch));
+  return row.id;
+}
+
+/** Verschiedene verschlüsselte Umschläge je Account in einem Rutsch speichern */
+export async function updateSecrets(items: { id: number; secret: string }[]) {
+  const f = fieldName("accounts", "secret");
+  await baserow.batchUpdate(tableId("accounts"), items.map((i) => ({ id: i.id, [f]: i.secret })));
+  invalidate();
 }

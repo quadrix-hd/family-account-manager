@@ -4,7 +4,10 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   LayoutDashboard, KeyRound, Users, Tags, Building2, CircleAlert, Settings, PanelLeftClose, PanelLeftOpen, Menu, Search, LogOut, ShieldCheck,
+  Link2, Upload,
 } from "lucide-react";
+import { VaultProvider } from "./vault/vault-provider";
+import { VaultIndicator } from "./vault/vault-indicator";
 import { cn } from "@/lib/utils";
 import { Sheet, SheetContent } from "./ui/sheet";
 import { Tooltip, Kbd } from "./ui/misc";
@@ -12,7 +15,7 @@ import { ThemeSwitcher } from "./theme";
 import { CommandPalette, openCommandPalette } from "./command-palette";
 import { logout } from "@/app/actions/auth";
 
-type Counts = { accounts: number; persons: number; categories: number; providers: number; incomplete: number };
+type Counts = { accounts: number; persons: number; categories: number; providers: number; incomplete: number; shares?: number };
 
 const NAV = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, count: null },
@@ -21,6 +24,7 @@ const NAV = [
   { href: "/categories", label: "Kategorien", icon: Tags, count: "categories" },
   { href: "/providers", label: "Anbieter", icon: Building2, count: "providers" },
   { href: "/incomplete", label: "Unvollständig", icon: CircleAlert, count: "incomplete" },
+  { href: "/shares", label: "Freigaben", icon: Link2, count: "shares" },
 ] as const;
 
 function isActive(path: string, href: string) {
@@ -56,6 +60,7 @@ function NavList({ counts, collapsed, onNavigate }: { counts: Counts | null; col
     <nav className="grid gap-0.5">
       {NAV.map((n) => link(n.href, n.label, n.icon, n.count && counts ? counts[n.count] : null, n.href === "/incomplete"))}
       <div className="my-2 h-px bg-border" />
+      {link("/import", "Import", Upload)}
       {link("/settings", "Einstellungen", Settings)}
     </nav>
   );
@@ -93,6 +98,7 @@ export function AppShell({ children, counts, appName, username }: { children: Re
 
   const footer = (isCollapsed: boolean) => (
     <div className={cn("grid gap-2 border-t p-3", isCollapsed && "justify-items-center")}>
+      <VaultIndicator collapsed={isCollapsed} />
       {!isCollapsed ? <ThemeSwitcher /> : null}
       <form action={logout}>
         <Tooltip content="Abmelden" side="right">
@@ -106,6 +112,7 @@ export function AppShell({ children, counts, appName, username }: { children: Re
   );
 
   return (
+    <VaultProvider>
     <div className="flex min-h-dvh">
       {/* Desktop Sidebar */}
       <aside
@@ -178,5 +185,6 @@ export function AppShell({ children, counts, appName, username }: { children: Re
       </div>
       <CommandPalette />
     </div>
+    </VaultProvider>
   );
 }

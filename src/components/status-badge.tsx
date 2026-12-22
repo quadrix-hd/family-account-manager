@@ -1,4 +1,4 @@
-import { CircleCheck, CircleDashed, CircleAlert, Lock, KeyRound, ShieldCheck, ShieldOff, ShieldQuestion, Eye, Ban, Vault, RotateCcw } from "lucide-react";
+import { CircleCheck, CircleDashed, CircleAlert, Lock, LockKeyhole, KeyRound, ShieldCheck, ShieldOff, ShieldQuestion, Eye, Ban, Vault, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 type Tone = "neutral" | "success" | "warning" | "danger" | "info" | "muted";
@@ -15,6 +15,7 @@ const PASSWORD: Record<string, [Tone, React.ElementType]> = {
   Unbekannt: ["danger", CircleAlert],
   "Muss zurückgesetzt werden": ["warning", RotateCcw],
   "Im Passwortmanager gespeichert": ["info", Vault],
+  "Im Tresor gespeichert": ["success", LockKeyhole],
 };
 const TWOFA: Record<string, [Tone, React.ElementType]> = {
   Aktiv: ["success", ShieldCheck],
@@ -36,9 +37,10 @@ function Generic({ map, value, prefix, empty = "–" }: { map: Record<string, [T
 
 export const AccountStatusBadge = ({ value }: { value: string | null }) => <Generic map={ACCOUNT} value={value} />;
 export const PasswordStatusBadge = ({ value, short }: { value: string | null; short?: boolean }) => (
-  <Generic map={PASSWORD} value={short && value === "Im Passwortmanager gespeichert" ? "Passwortmanager" : value} empty="Unbekannt" />
+  <Generic map={PASSWORD} value={short && value === "Im Passwortmanager gespeichert" ? "Passwortmanager" : short && value === "Im Tresor gespeichert" ? "Tresor" : value} empty="Unbekannt" />
 );
 export const TwoFactorBadge = ({ value }: { value: string | null }) => <Generic map={TWOFA} value={value} prefix="2FA " empty="2FA ?" />;
 
 // Kurzform-Mapping für die gekürzte Passwortmanager-Anzeige
 PASSWORD["Passwortmanager"] = PASSWORD["Im Passwortmanager gespeichert"];
+PASSWORD["Tresor"] = PASSWORD["Im Tresor gespeichert"];

@@ -56,6 +56,24 @@ Zwei Ressourcen anlegen:
 
 Pangolin setzt `X-Forwarded-Proto: https`, deshalb setzt das Dashboard das Session-Cookie automatisch als `Secure` (`COOKIE_SECURE=auto`).
 
+#### Freigabe-Links trotz Pangolin-Auth
+
+Freigabe-Empfänger müssen die Seite ohne Login erreichen. In der Pangolin-Ressource deshalb **Regeln (Bypass)** für
+`/s/*`, `/api/share/open` und `/_next/*` anlegen. Details: [06 – Update](06-update.md#10--11).
+Außerdem in der Dashboard-`.env` `PUBLIC_URL=https://accounts.example.com` setzen, damit die Links die öffentliche Adresse enthalten
+und nicht `http://docker02:3000`.
+
+#### Client-IP / `TRUST_PROXY_HOPS`
+
+Die App liest die Client-IP für den Login-Schutz von **rechts** aus `X-Forwarded-For`. Gezählt wird die Anzahl der eigenen Proxys davor:
+
+| Setup | Wert |
+|---|---|
+| Pangolin (Traefik) → Newt-Tunnel → Dashboard | `1` |
+| Caddy/NPM direkt davor | `1` |
+| Cloudflare → Caddy → Dashboard | `2` |
+| ohne Proxy (nur LAN) | `0` |
+
 ### Caddy
 
 ```caddyfile

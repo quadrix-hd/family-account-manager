@@ -2,15 +2,17 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Loader2, Save, KeyRound, UserRound, ShieldCheck, LifeBuoy, StickyNote, Info } from "lucide-react";
+import { Loader2, Save, KeyRound, UserRound, ShieldCheck, LifeBuoy, StickyNote, Info, LockKeyhole } from "lucide-react";
 import { saveAccount } from "@/app/actions/accounts";
+import { saveAccountSecret } from "@/app/actions/vault";
+import { SecretEditor, isSecretEmpty, useSecretEditor } from "./vault/secret-editor";
+import { useVault } from "./vault/vault-provider";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
 import type { Account, ActionResult } from "@/lib/types";
 import type { LookupOptions } from "@/lib/domain/view-models";
 import { Button } from "./ui/button";
-import { submitWithoutReset } from "@/lib/form";
 import { Field, Input, NativeSelect, Textarea } from "./ui/input";
 import { Card } from "./ui/card";
 
@@ -28,24 +30,40 @@ function Section({ icon: Icon, title, description, children }: { icon: React.Ele
 
 export function AccountForm({ account, lookups, defaults = {} }: { account?: Account; lookups: LookupOptions; defaults?: { person?: string } }) {
   const router = useRouter();
-  const [state, action, pending] = useActionState<ActionResult<{ id: number }> | null, FormData>(
-    saveAccount.bind(null, account?.id ?? null),
-    null,
-  );
+  const vault = useVault();
+  const [state, setState] = useState<ActionResult<{ id: number }> | null>(null);
+  const [pending, startTransition] = useTransition();
   const [providerId, setProviderId] = useState(account?.provider ? String(account.provider.id) : "");
   const [categoryId, setCategoryId] = useState(account?.category ? String(account.category.id) : "");
   const [name, setName] = useState(account?.name ?? "");
   const provider = lookups.providers.find((p) => String(p.id) === providerId);
   const err = state && !state.ok ? state.fieldErrors : undefined;
+  const editor = useSecretEditor(account?.id ?? null, account?.secret || null);
 
-  useEffect(() => {
-    if (!state) return;
-    if (state.ok) {
-      toast.success(state.message ?? "Gespeichert");
-      router.push(`/accounts/${state.data?.id}`);
+  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      const r = await saveAccount(account?.id ?? null, null, fd);
+      setState(r);
+      if (!r.ok || !r.data) return void toast.error(r.ok ? "Fehler" : r.error);
+      const id = r.data.id;
+      // Geheimnisse erst NACH dem Speichern verschlüsseln: die Zeilen-ID ist Teil der Verschlüsselung (AAD)
+      if (editor.state.dirty && vault.status === "unlocked") {
+        try {
+          const empty = isSecretEmpty(editor.state.values);
+          const envelope = empty ? "" : await vault.encrypt(id, editor.state.values);
+          const r2 = await saveAccountSecret(id, envelope, !!editor.state.values.password);
+          if (!r2.ok) toast.error(`Account gespeichert, Zugangsdaten nicht: ${r2.error}`);
+        } catch (x) {
+          toast.error(`Verschlüsseln fehlgeschlagen: ${(x as Error).message}`);
+        }
+      }
+      toast.success(r.message ?? "Gespeichert");
+      router.push(`/accounts/${id}`);
       router.refresh();
-    } else toast.error(state.error);
-  }, [state, router]);
+    });
+  };
 
   const onProvider = (v: string) => {
     setProviderId(v);
@@ -56,7 +74,7 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   };
 
   return (
-    <form onSubmit={submitWithoutReset(action)} className="grid gap-4" noValidate>
+    <form onSubmit={onSubmit} className="grid gap-4" noValidate>
       <Section icon={KeyRound} title="Account" description="Um welchen Dienst geht es und wem gehört der Account?">
         <Field label="Account-Name *" htmlFor="name" error={err?.name} className="sm:col-span-2">
           <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Amazon – Mama" required aria-invalid={!!err?.name} />
@@ -102,7 +120,11 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
         </Field>
       </Section>
 
-      <Section icon={ShieldCheck} title="Sicherheit" description="Passwörter gehören in den Passwortmanager – hier nur der Verweis.">
+      <Section icon={LockKeyhole} title="Zugangsdaten (verschlüsselt)" description="Ende-zu-Ende verschlüsselt mit deinem Master-Passwort. Server und Baserow sehen nur Chiffretext.">
+        <SecretEditor editor={editor} hadSecret={!!account?.hasSecret} />
+      </Section>
+
+      <Section icon={ShieldCheck} title="Sicherheit" description="Status und optional ein Verweis auf einen externen Passwortmanager.">
         <Field label="Passwortstatus" htmlFor="passwordStatus">
           <NativeSelect id="passwordStatus" name="passwordStatus" defaultValue={account?.passwordStatus ?? ""}>
             <option value="">– unbekannt –</option>
@@ -115,12 +137,12 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
             {TWO_FACTOR_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Passwortmanager-Verweis" htmlFor="passwordManagerRef" error={err?.passwordManagerRef} className="sm:col-span-2" hint="z. B. „Vaultwarden › Familie › Amazon Mama“ oder ein Link auf den Eintrag">
+        <Field label="Passwortmanager-Verweis" htmlFor="passwordManagerRef" error={err?.passwordManagerRef} className="sm:col-span-2" hint="Optional, z. B. Link auf einen Vaultwarden-Eintrag">
           <Input id="passwordManagerRef" name="passwordManagerRef" defaultValue={account?.passwordManagerRef} autoComplete="off" />
         </Field>
         <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground sm:col-span-2">
           <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
-          Es gibt bewusst kein Passwortfeld. Klartext-Passwörter in einer Datenbank wären ein unnötiges Risiko.
+          Ist ein Passwort im Tresor hinterlegt, setzt die App den Status automatisch auf „Im Tresor gespeichert“.
         </div>
       </Section>
 

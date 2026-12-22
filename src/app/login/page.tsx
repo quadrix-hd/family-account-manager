@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next } = await searchParams;
   const auth = readAuthEnv();
   return (
-    <div className="relative grid min-h-dvh place-items-center overflow-hidden px-4">
+    <div className="relative grid min-h-dvh place-items-center overflow-clip px-4">
       <div className="pointer-events-none absolute inset-0 bg-grid opacity-70" />
       <div className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[720px] -translate-x-1/2 rounded-full bg-primary/15 blur-[120px]" />
       <div className="relative w-full max-w-sm animate-slide-up">

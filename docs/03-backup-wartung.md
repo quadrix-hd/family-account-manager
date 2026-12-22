@@ -4,6 +4,15 @@ Alle Nutzdaten liegen in **Baserow** (Postgres + Daten-Volume mit Uploads und `.
 
 > **Backups enthalten sensible Familiendaten.** Verschlüsselt ablegen (GPG oder age), Dateirechte `600`, nicht unverschlüsselt in die Cloud. Den Schlüssel zum Entschlüsseln getrennt aufbewahren (z. B. im Passwortmanager).
 
+## Tresor & Backups
+
+Passwörter, 2FA-Secrets und geheime Notizen liegen in Baserow nur **verschlüsselt** vor. Sie sind damit auch im Backup verschlüsselt.
+Zum Wiederherstellen brauchst du **zusätzlich** dein Master-Passwort oder den Wiederherstellungsschlüssel.
+
+- Den Wiederherstellungsschlüssel **getrennt** vom Server aufbewahren (ausgedruckt, im Safe, beim Notar …).
+- Sind Master-Passwort **und** Wiederherstellungsschlüssel weg, sind die Tresor-Inhalte nicht wiederherstellbar. Das ist gewollt.
+- Die Zeile `vault` in der Tabelle „System“ gehört zwingend mit ins Backup. Sie liegt in der Baserow-DB und ist damit automatisch enthalten.
+
 ## Was gesichert werden muss
 
 | Was | Wo | Wie |

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Building2, ExternalLink, Pencil, Plus, Search } from "lucide-react";
 import type { Provider } from "@/lib/types";
 import { matches } from "@/lib/domain/search";
-import { hostname } from "@/lib/utils";
+import { hostname, safeHref } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input, NativeSelect } from "@/components/ui/input";
 import { EntityAvatar } from "@/components/entity-avatar";
@@ -78,7 +78,7 @@ export function ProvidersView({ items, categories }: { items: Item[]; categories
                       </td>
                       <td className="px-3 py-2.5">
                         <div className="grid gap-0.5 text-[13px]">
-                          {p.website ? <a href={p.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{hostname(p.website)}<ExternalLink className="size-3" /></a> : <span className="text-muted-foreground">–</span>}
+                          {safeHref(p.website) ? <a href={safeHref(p.website)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{hostname(p.website)}<ExternalLink className="size-3" /></a> : <span className="text-muted-foreground">–</span>}
                           {p.loginUrl ? <span className="truncate text-xs text-muted-foreground">Login: {hostname(p.loginUrl)}</span> : null}
                         </div>
                       </td>

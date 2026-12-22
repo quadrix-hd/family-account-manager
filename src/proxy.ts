@@ -5,7 +5,7 @@ import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session-token";
  * Erste Verteidigungslinie: Ohne gültige Session gibt es nur /login und /api/health.
  * (Seiten, Server Actions und API-Routen prüfen zusätzlich selbst – Defense in Depth.)
  */
-const PUBLIC = ["/login", "/api/health"];
+const PUBLIC = ["/login", "/api/health", "/s", "/api/share/open"];
 
 export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;

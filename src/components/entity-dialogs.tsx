@@ -13,6 +13,7 @@ import { Field, Input, NativeSelect, Textarea } from "./ui/input";
 import { CATEGORY_COLORS, CATEGORY_ICONS, CategoryIcon } from "./category-icon";
 import { EntityAvatar } from "./entity-avatar";
 import { cn } from "@/lib/utils";
+import { PROVIDER_CATALOG, findCatalogByName } from "@/lib/catalog/providers";
 
 type SaveFn = (prev: unknown, fd: FormData) => Promise<ActionResult<{ id: number }>>;
 
@@ -192,6 +193,19 @@ export function ProviderDialog({
 }: { provider?: Provider; logoUrl?: string | null; categories: { id: number; name: string }[]; open: boolean; onOpenChange: (o: boolean) => void }) {
   const router = useRouter();
   const [name, setName] = useState(provider?.name ?? "");
+  const [website, setWebsite] = useState(provider?.website ?? "");
+  const [loginUrl, setLoginUrl] = useState(provider?.loginUrl ?? "");
+  const [category, setCategory] = useState(provider?.category ? String(provider.category.id) : "");
+  const onName = (v: string) => {
+    setName(v);
+    // Katalog: Website, Login-URL und Kategorie vorschlagen, solange die Felder leer sind
+    const c = findCatalogByName(v);
+    if (!c) return;
+    if (!website) setWebsite(c.website);
+    if (!loginUrl && c.loginUrl) setLoginUrl(c.loginUrl);
+    const cat = categories.find((x) => x.name.toLowerCase() === c.category.toLowerCase());
+    if (!category && cat) setCategory(String(cat.id));
+  };
   const { action, pending, err } = useSave(saveProvider.bind(null, provider?.id ?? null), () => {
     onOpenChange(false);
     router.refresh();
@@ -207,19 +221,22 @@ export function ProviderDialog({
           <ImageInput name="logo" current={logoUrl} label="Logo" fallbackName={name} shape="square" />
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Name *" htmlFor="v-name" error={err?.name}>
-              <Input id="v-name" name="name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+              <Input id="v-name" name="name" value={name} onChange={(e) => onName(e.target.value)} required autoFocus list="provider-catalog" autoComplete="off" />
+              <datalist id="provider-catalog">
+                {PROVIDER_CATALOG.map((c) => <option key={c.name} value={c.name} />)}
+              </datalist>
             </Field>
             <Field label="Kategorie" htmlFor="v-cat">
-              <NativeSelect id="v-cat" name="category" defaultValue={provider?.category ? String(provider.category.id) : ""}>
+              <NativeSelect id="v-cat" name="category" value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option value="">– keine –</option>
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </NativeSelect>
             </Field>
             <Field label="Website" htmlFor="v-web" error={err?.website}>
-              <Input id="v-web" name="website" defaultValue={provider?.website} placeholder="https://…" />
+              <Input id="v-web" name="website" value={website} onChange={(e) => setWebsite(e.target.value)} placeholder="https://…" />
             </Field>
             <Field label="Login-URL" htmlFor="v-login" error={err?.loginUrl} hint="Standard für alle Accounts">
-              <Input id="v-login" name="loginUrl" defaultValue={provider?.loginUrl} placeholder="https://…/login" />
+              <Input id="v-login" name="loginUrl" value={loginUrl} onChange={(e) => setLoginUrl(e.target.value)} placeholder="https://…/login" />
             </Field>
           </div>
           <Field label="Beschreibung" htmlFor="v-desc">
