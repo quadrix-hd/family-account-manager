@@ -1,0 +1,151 @@
+import "server-only";
+import { baserow, type BaserowField } from "./client";
+import { toAccount, toCategory, toPerson, toProvider, type RawRow } from "./mappers";
+import { fieldName, type TableKey } from "./schema";
+import { appConfig, baserowEnv } from "@/lib/env";
+import type { Snapshot } from "@/lib/types";
+
+/**
+ * Repository: einzige Stelle, die Baserow-Daten liest/schreibt.
+ *
+ * Familien-Datenbestände sind klein (hunderte bis wenige tausend Zeilen). Wir laden daher
+ * alle vier Tabellen gebündelt, halten sie kurz im Speicher (CACHE_TTL_SECONDS, Default 30 s)
+ * und filtern/suchen serverseitig im Speicher. Jede Schreiboperation invalidiert den Cache.
+ * Ergebnis: schnelle Suche auch bei vielen Accounts, wenige API-Calls.
+ */
+
+type Cache = {
+  snapshot?: Snapshot;
+  inflight?: Promise<Snapshot>;
+  fields: Partial<Record<TableKey, { at: number; fields: BaserowField[] }>>;
+  generation: number;
+};
+const g = globalThis as unknown as { __famCache?: Cache };
+const cache: Cache = (g.__famCache ??= { fields: {}, generation: 0 });
+
+export function tableId(t: TableKey): number {
+  const env = baserowEnv();
+  return {
+    accounts: env.BASEROW_ACCOUNTS_TABLE_ID,
+    persons: env.BASEROW_PERSONS_TABLE_ID,
+    categories: env.BASEROW_CATEGORIES_TABLE_ID,
+    providers: env.BASEROW_PROVIDERS_TABLE_ID,
+  }[t];
+}
+
+async function load(): Promise<Snapshot> {
+  const [a, p, c, pr] = await Promise.all([
+    baserow.listAllRows<RawRow>(tableId("accounts")),
+    baserow.listAllRows<RawRow>(tableId("persons")),
+    baserow.listAllRows<RawRow>(tableId("categories")),
+    baserow.listAllRows<RawRow>(tableId("providers")),
+  ]);
+  const byName = <T extends { name: string }>(x: T, y: T) => x.name.localeCompare(y.name, "de");
+  return {
+    accounts: a.map(toAccount),
+    persons: p.map(toPerson).sort(byName),
+    categories: c.map(toCategory).sort(byName),
+    providers: pr.map(toProvider).sort(byName),
+    loadedAt: Date.now(),
+  };
+}
+
+export async function getSnapshot(): Promise<Snapshot> {
+  const s = cache.snapshot;
+  if (s && Date.now() - s.loadedAt < appConfig.cacheTtlMs) return s;
+  if (cache.inflight) return cache.inflight;
+  const gen = cache.generation;
+  cache.inflight = load()
+    .then((snap) => {
+      if (gen === cache.generation) cache.snapshot = snap;
+      return snap;
+    })
+    .finally(() => {
+      cache.inflight = undefined;
+    });
+  return cache.inflight;
+}
+
+export function invalidate() {
+  cache.generation++;
+  cache.snapshot = undefined;
+  cache.inflight = undefined;
+}
+
+export async function getFields(t: TableKey, force = false): Promise<BaserowField[]> {
+  const hit = cache.fields[t];
+  if (!force && hit && Date.now() - hit.at < 5 * 60_000) return hit.fields;
+  const fields = await baserow.listFields(tableId(t));
+  cache.fields[t] = { at: Date.now(), fields };
+  return fields;
+}
+
+/** Wandelt einen Select-Wert (Text) in die Baserow-Options-ID um. */
+async function selectId(t: TableKey, key: string, value: string | null | undefined): Promise<number | null> {
+  if (!value) return null;
+  const name = fieldName(t, key);
+  let field = (await getFields(t)).find((f) => f.name === name);
+  let opt = field?.select_options?.find((o) => o.value === value);
+  if (!opt) {
+    field = (await getFields(t, true)).find((f) => f.name === name);
+    opt = field?.select_options?.find((o) => o.value === value);
+  }
+  if (!opt) throw new Error(`Option "${value}" existiert im Feld "${name}" nicht.`);
+  return opt.id;
+}
+
+// ------------------------------------------------------------- Writes ----
+
+/** Generischer Payload-Builder: App-Keys → Baserow-Feldnamen, inkl. Typkonvertierung. */
+export type FieldPatch = Record<string, string | number | boolean | null | number[] | { name: string }[] | undefined>;
+
+const SELECT_KEYS: Partial<Record<TableKey, string[]>> = {
+  accounts: ["passwordStatus", "twoFactorStatus", "accountStatus"],
+};
+const LINK_KEYS: Partial<Record<TableKey, string[]>> = {
+  accounts: ["provider", "person", "category"],
+  providers: ["category"],
+};
+
+async function toPayload(t: TableKey, patch: FieldPatch): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    const name = fieldName(t, key);
+    if (SELECT_KEYS[t]?.includes(key)) out[name] = await selectId(t, key, value as string | null);
+    else if (LINK_KEYS[t]?.includes(key))
+      out[name] = value == null ? [] : Array.isArray(value) ? value : [Number(value)];
+    else out[name] = value;
+  }
+  return out;
+}
+
+export async function createRow(t: TableKey, patch: FieldPatch): Promise<number> {
+  const row = await baserow.createRow<RawRow>(tableId(t), await toPayload(t, patch));
+  invalidate();
+  return row.id;
+}
+
+export async function updateRow(t: TableKey, id: number, patch: FieldPatch): Promise<void> {
+  await baserow.updateRow(tableId(t), id, await toPayload(t, patch));
+  invalidate();
+}
+
+export async function updateRows(t: TableKey, ids: number[], patch: FieldPatch): Promise<void> {
+  if (!ids.length) return;
+  const payload = await toPayload(t, patch);
+  await baserow.batchUpdate(tableId(t), ids.map((id) => ({ id, ...payload })));
+  invalidate();
+}
+
+export async function deleteRows(t: TableKey, ids: number[]): Promise<void> {
+  if (!ids.length) return;
+  if (ids.length === 1) await baserow.deleteRow(tableId(t), ids[0]);
+  else await baserow.batchDelete(tableId(t), ids);
+  invalidate();
+}
+
+export async function uploadImage(file: File): Promise<{ name: string }> {
+  const r = await baserow.uploadFile(file);
+  return { name: r.name };
+}

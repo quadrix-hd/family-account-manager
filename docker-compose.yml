@@ -1,0 +1,36 @@
+# Family Account Manager – Dashboard
+# Unabhängig vom Baserow-Stack: Verbindung nur über das gemeinsame Docker-Netzwerk
+# "baserow-shared" (einmalig: docker network create baserow-shared) bzw. über BASEROW_URL.
+name: family-account-manager
+
+services:
+  dashboard:
+    build: .
+    image: family-account-manager:latest
+    container_name: family-account-manager
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TZ: ${TZ:-Europe/Berlin}
+    ports:
+      # Standard nur lokal erreichbar – der Reverse Proxy greift darauf zu.
+      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-3000}:3000"
+    networks:
+      - baserow-shared
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  baserow-shared:
+    external: true

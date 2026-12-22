@@ -1,0 +1,149 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Loader2, Save, KeyRound, UserRound, ShieldCheck, LifeBuoy, StickyNote, Info } from "lucide-react";
+import { saveAccount } from "@/app/actions/accounts";
+import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
+import type { Account, ActionResult } from "@/lib/types";
+import type { LookupOptions } from "@/lib/domain/view-models";
+import { Button } from "./ui/button";
+import { submitWithoutReset } from "@/lib/form";
+import { Field, Input, NativeSelect, Textarea } from "./ui/input";
+import { Card } from "./ui/card";
+
+function Section({ icon: Icon, title, description, children }: { icon: React.ElementType; title: string; description: string; children: React.ReactNode }) {
+  return (
+    <Card className="grid gap-5 p-5 md:grid-cols-[220px_1fr] md:gap-8">
+      <div>
+        <div className="flex items-center gap-2 text-sm font-semibold"><Icon className="size-4 text-primary" />{title}</div>
+        <p className="mt-1 text-[13px] text-muted-foreground">{description}</p>
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
+    </Card>
+  );
+}
+
+export function AccountForm({ account, lookups, defaults = {} }: { account?: Account; lookups: LookupOptions; defaults?: { person?: string } }) {
+  const router = useRouter();
+  const [state, action, pending] = useActionState<ActionResult<{ id: number }> | null, FormData>(
+    saveAccount.bind(null, account?.id ?? null),
+    null,
+  );
+  const [providerId, setProviderId] = useState(account?.provider ? String(account.provider.id) : "");
+  const [categoryId, setCategoryId] = useState(account?.category ? String(account.category.id) : "");
+  const [name, setName] = useState(account?.name ?? "");
+  const provider = lookups.providers.find((p) => String(p.id) === providerId);
+  const err = state && !state.ok ? state.fieldErrors : undefined;
+
+  useEffect(() => {
+    if (!state) return;
+    if (state.ok) {
+      toast.success(state.message ?? "Gespeichert");
+      router.push(`/accounts/${state.data?.id}`);
+      router.refresh();
+    } else toast.error(state.error);
+  }, [state, router]);
+
+  const onProvider = (v: string) => {
+    setProviderId(v);
+    const p = lookups.providers.find((x) => String(x.id) === v);
+    // Komfort: Kategorie & Name aus Anbieter übernehmen, wenn noch leer
+    if (p?.categoryId && !categoryId) setCategoryId(String(p.categoryId));
+    if (p && !name.trim()) setName(p.name);
+  };
+
+  return (
+    <form onSubmit={submitWithoutReset(action)} className="grid gap-4" noValidate>
+      <Section icon={KeyRound} title="Account" description="Um welchen Dienst geht es und wem gehört der Account?">
+        <Field label="Account-Name *" htmlFor="name" error={err?.name} className="sm:col-span-2">
+          <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Amazon – Mama" required aria-invalid={!!err?.name} />
+        </Field>
+        <Field label="Anbieter" htmlFor="provider" hint={lookups.providers.length ? undefined : "Noch keine Anbieter – unter „Anbieter“ anlegen."}>
+          <NativeSelect id="provider" name="provider" value={providerId} onChange={(e) => onProvider(e.target.value)}>
+            <option value="">– kein Anbieter –</option>
+            {lookups.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Kategorie" htmlFor="category">
+          <NativeSelect id="category" name="category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+            <option value="">– keine –</option>
+            {lookups.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Zugehörige Person" htmlFor="person" error={err?.person}>
+          <NativeSelect id="person" name="person" defaultValue={account?.person ? String(account.person.id) : defaults.person ?? ""}>
+            <option value="">– unbekannt –</option>
+            {lookups.persons.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Accountstatus" htmlFor="accountStatus">
+          <NativeSelect id="accountStatus" name="accountStatus" defaultValue={account?.accountStatus ?? "Aktiv"}>
+            <option value="">– nicht gesetzt –</option>
+            {ACCOUNT_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </NativeSelect>
+        </Field>
+      </Section>
+
+      <Section icon={UserRound} title="Login-Daten" description="Womit meldet man sich an? Leer lassen, wenn unbekannt – die App markiert es.">
+        <Field label="Login-E-Mail" htmlFor="loginEmail" error={err?.loginEmail}>
+          <Input id="loginEmail" name="loginEmail" type="email" defaultValue={account?.loginEmail} placeholder="name@example.com" autoComplete="off" aria-invalid={!!err?.loginEmail} />
+        </Field>
+        <Field label="Benutzername" htmlFor="username" error={err?.username}>
+          <Input id="username" name="username" defaultValue={account?.username} autoComplete="off" />
+        </Field>
+        <Field label="Login-URL" htmlFor="loginUrl" error={err?.loginUrl} hint={provider?.loginUrl ? `Leer = vom Anbieter: ${provider.loginUrl}` : undefined} className="sm:col-span-2">
+          <Input id="loginUrl" name="loginUrl" defaultValue={account?.loginUrl} placeholder={provider?.loginUrl || "https://…"} aria-invalid={!!err?.loginUrl} />
+        </Field>
+        <Field label="Kunden- / Vertragsnummer" htmlFor="customerNumber" error={err?.customerNumber} className="sm:col-span-2">
+          <Input id="customerNumber" name="customerNumber" defaultValue={account?.customerNumber} autoComplete="off" />
+        </Field>
+      </Section>
+
+      <Section icon={ShieldCheck} title="Sicherheit" description="Passwörter gehören in den Passwortmanager – hier nur der Verweis.">
+        <Field label="Passwortstatus" htmlFor="passwordStatus">
+          <NativeSelect id="passwordStatus" name="passwordStatus" defaultValue={account?.passwordStatus ?? ""}>
+            <option value="">– unbekannt –</option>
+            {PASSWORD_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="2FA-Status" htmlFor="twoFactorStatus">
+          <NativeSelect id="twoFactorStatus" name="twoFactorStatus" defaultValue={account?.twoFactorStatus ?? ""}>
+            <option value="">– nicht gesetzt –</option>
+            {TWO_FACTOR_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </NativeSelect>
+        </Field>
+        <Field label="Passwortmanager-Verweis" htmlFor="passwordManagerRef" error={err?.passwordManagerRef} className="sm:col-span-2" hint="z. B. „Vaultwarden › Familie › Amazon Mama“ oder ein Link auf den Eintrag">
+          <Input id="passwordManagerRef" name="passwordManagerRef" defaultValue={account?.passwordManagerRef} autoComplete="off" />
+        </Field>
+        <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground sm:col-span-2">
+          <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
+          Es gibt bewusst kein Passwortfeld. Klartext-Passwörter in einer Datenbank wären ein unnötiges Risiko.
+        </div>
+      </Section>
+
+      <Section icon={LifeBuoy} title="Recovery" description="Wie kommt man wieder rein, wenn das Passwort weg ist?">
+        <Field label="Recovery-Methode / -Informationen" htmlFor="recovery" error={err?.recovery} className="sm:col-span-2" hint="z. B. Wiederherstellungs-E-Mail, Telefonnummer, wo die Backup-Codes liegen">
+          <Textarea id="recovery" name="recovery" defaultValue={account?.recovery} rows={3} />
+        </Field>
+      </Section>
+
+      <Section icon={StickyNote} title="Notizen" description="Alles Weitere, z. B. Kündigungsfristen oder Besonderheiten.">
+        <Field label="Notizen" htmlFor="notes" error={err?.notes} className="sm:col-span-2">
+          <Textarea id="notes" name="notes" defaultValue={account?.notes} rows={4} />
+        </Field>
+      </Section>
+
+      <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background/85 px-1 py-3 backdrop-blur">
+        {state && !state.ok ? <p className="mr-auto text-sm text-destructive">{state.error}</p> : null}
+        <Button asChild variant="ghost"><Link href={account ? `/accounts/${account.id}` : "/accounts"}>Abbrechen</Link></Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? <Loader2 className="animate-spin" /> : <Save />}
+          {account ? "Speichern" : "Account anlegen"}
+        </Button>
+      </div>
+    </form>
+  );
+}

@@ -1,0 +1,137 @@
+{
+  "$comment": "Single source of truth für das Baserow-Schema. Wird vom Setup-Skript (scripts/setup-baserow.mjs) UND von der App (src/lib/baserow/schema.ts) gelesen. Feldnamen hier ändern = beide Seiten passen sich an.",
+  "database": "Family Account Manager",
+  "tables": {
+    "categories": {
+      "name": "Kategorien",
+      "primary": { "key": "name", "name": "Name" },
+      "fields": [
+        { "key": "description", "name": "Beschreibung", "type": "long_text" },
+        { "key": "icon", "name": "Icon", "type": "text" },
+        { "key": "color", "name": "Farbe", "type": "text" }
+      ]
+    },
+    "persons": {
+      "name": "Personen",
+      "primary": { "key": "name", "name": "Name" },
+      "fields": [
+        { "key": "personId", "name": "Personen-ID", "type": "autonumber", "optional": true },
+        { "key": "avatar", "name": "Avatar", "type": "file" },
+        { "key": "emails", "name": "E-Mail-Adressen", "type": "long_text" },
+        { "key": "phone", "name": "Telefonnummer", "type": "phone_number" },
+        { "key": "relation", "name": "Beziehung", "type": "text" },
+        { "key": "notes", "name": "Notizen", "type": "long_text" }
+      ]
+    },
+    "providers": {
+      "name": "Anbieter",
+      "primary": { "key": "name", "name": "Name" },
+      "fields": [
+        { "key": "website", "name": "Website", "type": "url" },
+        { "key": "loginUrl", "name": "Login-URL", "type": "url" },
+        { "key": "logo", "name": "Logo", "type": "file" },
+        { "key": "description", "name": "Beschreibung", "type": "long_text" },
+        { "key": "notes", "name": "Notizen", "type": "long_text" },
+        {
+          "key": "category",
+          "name": "Kategorie",
+          "type": "link_row",
+          "target": "categories",
+          "single": true,
+          "related": { "key": "providers", "name": "Anbieter" }
+        }
+      ]
+    },
+    "accounts": {
+      "name": "Accounts",
+      "primary": { "key": "name", "name": "Account-Name" },
+      "fields": [
+        { "key": "accountId", "name": "Account-ID", "type": "autonumber", "optional": true },
+        {
+          "key": "provider",
+          "name": "Anbieter",
+          "type": "link_row",
+          "target": "providers",
+          "single": true,
+          "related": { "key": "accounts", "name": "Accounts" }
+        },
+        { "key": "loginUrl", "name": "Login-URL", "type": "url" },
+        { "key": "username", "name": "Benutzername", "type": "text" },
+        { "key": "loginEmail", "name": "Login-E-Mail", "type": "email" },
+        {
+          "key": "person",
+          "name": "Person",
+          "type": "link_row",
+          "target": "persons",
+          "single": true,
+          "related": { "key": "accounts", "name": "Accounts" }
+        },
+        {
+          "key": "category",
+          "name": "Kategorie",
+          "type": "link_row",
+          "target": "categories",
+          "single": true,
+          "related": { "key": "accounts", "name": "Accounts" }
+        },
+        { "key": "customerNumber", "name": "Kunden-/Vertragsnummer", "type": "text" },
+        {
+          "key": "passwordStatus",
+          "name": "Passwortstatus",
+          "type": "single_select",
+          "options": [
+            { "value": "Bekannt", "color": "green" },
+            { "value": "Unbekannt", "color": "red" },
+            { "value": "Muss zurückgesetzt werden", "color": "orange" },
+            { "value": "Im Passwortmanager gespeichert", "color": "blue" }
+          ]
+        },
+        {
+          "key": "twoFactorStatus",
+          "name": "2FA-Status",
+          "type": "single_select",
+          "options": [
+            { "value": "Aktiv", "color": "green" },
+            { "value": "Inaktiv", "color": "orange" },
+            { "value": "Unbekannt", "color": "light-gray" }
+          ]
+        },
+        {
+          "key": "accountStatus",
+          "name": "Accountstatus",
+          "type": "single_select",
+          "options": [
+            { "value": "Aktiv", "color": "green" },
+            { "value": "Inaktiv", "color": "light-gray" },
+            { "value": "Gesperrt", "color": "red" },
+            { "value": "Unbekannt", "color": "gray" },
+            { "value": "Wird überprüft", "color": "yellow" }
+          ]
+        },
+        { "key": "recovery", "name": "Recovery-Methode", "type": "long_text" },
+        { "key": "passwordManagerRef", "name": "Passwortmanager-Verweis", "type": "text" },
+        { "key": "notes", "name": "Notizen", "type": "long_text" },
+        { "key": "archived", "name": "Archiviert", "type": "boolean" },
+        { "key": "createdAt", "name": "Erstellt am", "type": "created_on" },
+        { "key": "updatedAt", "name": "Zuletzt aktualisiert", "type": "last_modified" }
+      ]
+    }
+  },
+  "tableOrder": ["categories", "persons", "providers", "accounts"],
+  "seed": {
+    "categories": [
+      { "name": "E-Mail", "icon": "mail", "color": "blue", "description": "E-Mail-Postfächer und Mail-Provider" },
+      { "name": "Shopping", "icon": "shopping-cart", "color": "amber", "description": "Online-Shops und Marktplätze" },
+      { "name": "Streaming", "icon": "tv", "color": "rose", "description": "Video-, Musik- und Podcast-Dienste" },
+      { "name": "Versicherungen", "icon": "shield", "color": "emerald", "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw." },
+      { "name": "Banken", "icon": "landmark", "color": "teal", "description": "Girokonten, Kreditkarten, Depots" },
+      { "name": "Behörden", "icon": "building-2", "color": "slate", "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung" },
+      { "name": "Mobilfunk", "icon": "smartphone", "color": "violet", "description": "Handyverträge und Prepaid" },
+      { "name": "Internet", "icon": "wifi", "color": "sky", "description": "Internet- und Festnetzanschluss" },
+      { "name": "Smart Home", "icon": "house", "color": "lime", "description": "Smart-Home-Geräte und Apps" },
+      { "name": "Social Media", "icon": "users", "color": "pink", "description": "Soziale Netzwerke und Messenger" },
+      { "name": "Gaming", "icon": "gamepad-2", "color": "indigo", "description": "Spieleplattformen und Konsolen" },
+      { "name": "Sonstiges", "icon": "folder", "color": "zinc", "description": "Alles andere" }
+    ]
+  }
+}

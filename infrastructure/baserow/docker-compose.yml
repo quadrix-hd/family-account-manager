@@ -1,0 +1,95 @@
+# Baserow – offizielles All-in-One-Image mit externem PostgreSQL + Redis
+# (dokumentierte Variante "External services" aus https://baserow.io/docs/installation/install-with-docker)
+# Vorteil gegenüber eingebettetem Postgres: pg_dump-Backups im laufenden Betrieb, einfache Updates.
+name: baserow
+
+services:
+  baserow:
+    image: baserow/baserow:${BASEROW_VERSION:-3.0.2}
+    container_name: baserow
+    restart: unless-stopped
+    environment:
+      BASEROW_PUBLIC_URL: ${BASEROW_PUBLIC_URL}
+      SECRET_KEY: ${SECRET_KEY}
+      DATABASE_HOST: db
+      DATABASE_PORT: 5432
+      DATABASE_NAME: baserow
+      DATABASE_USER: baserow
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # Interner Hostname, über den das Dashboard Baserow im Docker-Netz anspricht
+      BASEROW_EXTRA_ALLOWED_HOSTS: baserow
+      # Optional: E-Mail-Versand (Passwort-Reset, Einladungen)
+      EMAIL_SMTP: ${EMAIL_SMTP:-}
+      EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
+      EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
+      EMAIL_SMTP_USE_TLS: ${EMAIL_SMTP_USE_TLS:-}
+      EMAIL_SMTP_USER: ${EMAIL_SMTP_USER:-}
+      EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
+      FROM_EMAIL: ${FROM_EMAIL:-}
+    ports:
+      # HTTP für den Reverse Proxy (TLS terminiert dort). Nur lokal/LAN binden!
+      - "${BASEROW_BIND:-127.0.0.1}:${BASEROW_PORT:-8080}:80"
+    volumes:
+      - baserow_data:/baserow/data
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - internal
+      - baserow-shared
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db:
+    image: postgres:16-alpine
+    container_name: baserow-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: baserow
+      POSTGRES_USER: baserow
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U baserow -d baserow"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - internal
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    container_name: baserow-redis
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$${REDIS_PASSWORD}\" --no-auth-warning ping | grep PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    networks:
+      - internal
+    logging: *logging
+
+volumes:
+  baserow_data:
+  pg_data:
+
+networks:
+  # Postgres/Redis nur intern erreichbar
+  internal:
+  # Gemeinsames Netz mit dem Dashboard (einmalig anlegen: docker network create baserow-shared)
+  baserow-shared:
+    external: true

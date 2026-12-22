@@ -1,0 +1,107 @@
+"use client";
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { Building2, ExternalLink, Pencil, Plus, Search } from "lucide-react";
+import type { Provider } from "@/lib/types";
+import { matches } from "@/lib/domain/search";
+import { hostname } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Input, NativeSelect } from "@/components/ui/input";
+import { EntityAvatar } from "@/components/entity-avatar";
+import { CategoryIcon } from "@/components/category-icon";
+import { EmptyState } from "@/components/page-header";
+import { ProviderDialog } from "@/components/entity-dialogs";
+
+type Item = { provider: Provider; logo: string | null; count: number; persons: string[] };
+type Cat = { id: number; name: string; icon: string; color: string };
+
+export function ProvidersView({ items, categories }: { items: Item[]; categories: Cat[] }) {
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState("");
+  const [edit, setEdit] = useState<Item | null | undefined>(undefined);
+  const catById = new Map(categories.map((c) => [c.id, c]));
+  const list = useMemo(
+    () =>
+      items.filter(
+        (i) =>
+          matches([i.provider.name, i.provider.website, i.provider.description, i.provider.category?.name], q) &&
+          (!cat || (cat === "none" ? !i.provider.category : String(i.provider.category?.id) === cat)),
+      ),
+    [items, q, cat],
+  );
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <div className="relative min-w-56 flex-1">
+          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Anbieter suchen…" className="pl-9" />
+        </div>
+        <NativeSelect value={cat} onChange={(e) => setCat(e.target.value)} className="w-auto min-w-44" aria-label="Kategorie">
+          <option value="">Alle Kategorien</option>
+          <option value="none">Ohne Kategorie</option>
+          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </NativeSelect>
+        <Button onClick={() => setEdit(null)}><Plus />Anbieter</Button>
+      </div>
+      {list.length === 0 ? (
+        <EmptyState icon={Building2} title={items.length ? "Keine Treffer" : "Noch keine Anbieter"} description={items.length ? undefined : "Anbieter bündeln Login-URL, Logo und Kategorie für mehrere Accounts."} action={items.length ? undefined : <Button onClick={() => setEdit(null)}><Plus />Anbieter anlegen</Button>} />
+      ) : (
+        <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] text-sm">
+              <thead className="border-b bg-muted/30 text-left text-[12px] text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-2.5 font-medium">Anbieter</th>
+                  <th className="px-3 py-2.5 font-medium">Kategorie</th>
+                  <th className="px-3 py-2.5 font-medium">Website / Login</th>
+                  <th className="px-3 py-2.5 font-medium">Accounts</th>
+                  <th className="w-12" />
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {list.map((it) => {
+                  const p = it.provider;
+                  const c = p.category ? catById.get(p.category.id) : undefined;
+                  return (
+                    <tr key={p.id} className="group transition-colors hover:bg-accent/40">
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-3">
+                          <EntityAvatar name={p.name} src={it.logo} size="sm" shape="square" />
+                          <div className="min-w-0">
+                            <div className="font-medium">{p.name}</div>
+                            {p.description ? <div className="max-w-72 truncate text-xs text-muted-foreground">{p.description}</div> : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        {c ? <span className="flex items-center gap-2"><CategoryIcon icon={c.icon} color={c.color} size="sm" />{c.name}</span> : <span className="text-muted-foreground">–</span>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="grid gap-0.5 text-[13px]">
+                          {p.website ? <a href={p.website} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">{hostname(p.website)}<ExternalLink className="size-3" /></a> : <span className="text-muted-foreground">–</span>}
+                          {p.loginUrl ? <span className="truncate text-xs text-muted-foreground">Login: {hostname(p.loginUrl)}</span> : null}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Link href={`/accounts?provider=${p.id}`} className="hover:text-primary">
+                          <span className="font-medium tabular">{it.count}</span>
+                          {it.persons.length ? <span className="ml-2 text-xs text-muted-foreground">{it.persons.slice(0, 3).join(", ")}{it.persons.length > 3 ? " …" : ""}</span> : null}
+                        </Link>
+                      </td>
+                      <td className="pr-3">
+                        <Button variant="ghost" size="icon-sm" onClick={() => setEdit(it)} aria-label={`${p.name} bearbeiten`}><Pencil /></Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {edit !== undefined ? (
+        <ProviderDialog key={edit?.provider.id ?? "new"} provider={edit?.provider} logoUrl={edit?.logo} categories={categories} open onOpenChange={(o) => !o && setEdit(undefined)} />
+      ) : null}
+    </>
+  );
+}
