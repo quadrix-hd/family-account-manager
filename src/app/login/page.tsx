@@ -2,12 +2,15 @@ import type { Metadata } from "next";
 import { ShieldCheck } from "lucide-react";
 import { LoginForm } from "./login-form";
 import { readAuthEnv } from "@/lib/env";
+import { redirect } from "next/navigation";
+import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Anmelden" };
 export const dynamic = "force-dynamic";
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const { next } = await searchParams;
+  if (await getSession()) redirect("/");
   const auth = readAuthEnv();
   return (
     <div className="relative grid min-h-dvh place-items-center overflow-clip px-4">

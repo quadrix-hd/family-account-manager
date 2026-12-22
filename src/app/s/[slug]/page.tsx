@@ -3,6 +3,8 @@ import { ShieldCheck } from "lucide-react";
 import { ShareView } from "./share-view";
 import { getShareRaw } from "@/lib/baserow/repository";
 import { parseShareSlug } from "@/lib/domain/share";
+import { hit } from "@/lib/auth/rate-limit";
+import { clientIp } from "@/lib/auth/session";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
@@ -22,7 +24,8 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
   let state: { valid: boolean; hasPassphrase: boolean; expiresAt: string | null; remaining: number | null } = {
     valid: false, hasPassphrase: false, expiresAt: null, remaining: null,
   };
-  if (p) {
+  const allowed = hit(`sharepage:${await clientIp()}`, 120);
+  if (p && allowed) {
     try {
       const raw = await getShareRaw(p.id);
       if (raw && raw.share.token === p.token && raw.share.active && raw.ciphertext)

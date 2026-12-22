@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.1
+
+**Behoben (Review)**
+- Redirect-Schleife zwischen `/login` und `/` nach Container-Neustart mit noch gültigem Cookie
+- Avatar- und Logo-Uploads über 1 MB schlugen fehl (Server-Action-Limit jetzt 6 MB)
+- Sperrte sich der Tresor während der Eingabe, gingen neue Zugangsdaten beim Speichern ohne Warnung verloren. Jetzt kommt erst der Entsperren-Dialog
+- Klick auf „Entsperren“ direkt nach dem Seitenaufruf blieb wirkungslos
+- Hingen Zugangsdaten an einem anderen Tresor, blieb der Editor hängen. Jetzt gibt es eine Meldung, und die Daten können überschrieben werden
+- Öffentliche Seite verrutschte auf schmalen Handys
+
+**Härtung**
+- Content-Security-Policy mit `connect-src 'self'`: Eingeschleuster Code kann entschlüsselte Daten nicht an fremde Server senden
+- HSTS-Header
+- Rate-Limit auch beim Aufruf der öffentlichen Freigabe-Seite
+- Setup-Skript: Fallback, falls eine Baserow-Version Feldoptionen nicht kennt
+
 ## 1.1.0
 
 **Neu**

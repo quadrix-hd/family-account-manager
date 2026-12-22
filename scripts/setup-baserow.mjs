@@ -289,6 +289,14 @@ async function ensureFields(tables) {
           // Ältere Baserow-Version kennt die Option nicht → ohne erneut versuchen
           delete payload.link_row_multiple_relationships;
           created = await api("POST", `/database/fields/table/${tables[key].id}/`, payload);
+        } else if (e.status === 400 && ["number", "date", "created_on", "last_modified"].includes(fdef.type)) {
+          // Unbekannte Formatoption in dieser Baserow-Version → mit Standardwerten anlegen
+          log.warn(`"${fdef.name}": Formatoptionen abgelehnt, lege mit Standardwerten an.`);
+          created = await api("POST", `/database/fields/table/${tables[key].id}/`, {
+            name: payload.name,
+            type: payload.type,
+            ...(fdef.type === "date" ? { date_include_time: true } : {}),
+          });
         } else if (fdef.optional) {
           log.warn(`Optionales Feld "${fdef.name}" konnte nicht angelegt werden (${e.status}) – App nutzt stattdessen die Zeilen-ID.`);
           continue;

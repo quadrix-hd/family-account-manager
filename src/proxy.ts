@@ -19,12 +19,8 @@ export async function proxy(req: NextRequest) {
     url.search = pathname !== "/" ? `?next=${encodeURIComponent(pathname + search)}` : "";
     return NextResponse.redirect(url);
   }
-  if (session && pathname === "/login") {
-    const url = req.nextUrl.clone();
-    url.pathname = "/";
-    url.search = "";
-    return NextResponse.redirect(url);
-  }
+  // Kein Redirect /login → / hier: Das JWT kann gültig, die Sitzung serverseitig aber widerrufen sein
+  // (z. B. nach Neustart). Die Login-Seite prüft das selbst – sonst entstünde eine Redirect-Schleife.
   return NextResponse.next();
 }
 

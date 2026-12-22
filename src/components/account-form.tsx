@@ -40,16 +40,22 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   const err = state && !state.ok ? state.fieldErrors : undefined;
   const editor = useSecretEditor(account?.id ?? null, account?.secret || null);
 
-  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const fd = new FormData(e.currentTarget);
+    // Geänderte Zugangsdaten, aber Tresor inzwischen gesperrt (Auto-Lock)? Erst entsperren statt still zu verwerfen.
+    // Bewusst VOR startTransition: Ein Dialog, der in einer Transition geöffnet wird, erscheint erst nach deren Ende.
+    if (editor.state.dirty && !(await vault.ensureUnlocked())) {
+      toast.error("Tresor ist gesperrt – bitte entsperren, sonst gehen die eingegebenen Zugangsdaten verloren.");
+      return;
+    }
     startTransition(async () => {
       const r = await saveAccount(account?.id ?? null, null, fd);
       setState(r);
       if (!r.ok || !r.data) return void toast.error(r.ok ? "Fehler" : r.error);
       const id = r.data.id;
       // Geheimnisse erst NACH dem Speichern verschlüsseln: die Zeilen-ID ist Teil der Verschlüsselung (AAD)
-      if (editor.state.dirty && vault.status === "unlocked") {
+      if (editor.state.dirty) {
         try {
           const empty = isSecretEmpty(editor.state.values);
           const envelope = empty ? "" : await vault.encrypt(id, editor.state.values);

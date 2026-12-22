@@ -101,13 +101,23 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     localStorage.setItem("fam-autolock", String(m));
   };
 
-  const ensureUnlocked = useCallback(() => {
-    if (keyRef.current) return Promise.resolve(true);
-    if (status === "disabled" || status === "error") {
-      toast.error("Tresor ist nicht eingerichtet (siehe Einstellungen).");
-      return Promise.resolve(false);
+  const ensureUnlocked = useCallback(async () => {
+    if (keyRef.current) return true;
+    let current = status;
+    if (current === "loading") {
+      // Status noch nicht geladen (Klick direkt nach Seitenaufruf): jetzt laden statt ignorieren
+      const r = await getVaultState();
+      if (r.ok && r.data) {
+        current = !r.data.enabled ? "disabled" : r.data.meta ? "locked" : "uninitialized";
+        setMeta(r.data.meta as VaultMeta | null);
+        setStatus(current);
+      } else current = "error";
     }
-    setDialog(status === "uninitialized" ? "setup" : "unlock");
+    if (current === "disabled" || current === "error") {
+      toast.error("Tresor ist nicht eingerichtet (siehe Einstellungen).");
+      return false;
+    }
+    setDialog(current === "uninitialized" ? "setup" : "unlock");
     return new Promise<boolean>((res) => waiters.current.push(res));
   }, [status]);
 
