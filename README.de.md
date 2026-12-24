@@ -7,7 +7,7 @@
 **Selfhosted Dashboard für alle Accounts, Logins und digitalen Zugänge der Familie –<br/>mit Ende-zu-Ende-verschlüsseltem Tresor und teilbaren Einmal-Links.**
 
 [![CI](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.3.0-8b5cf6)
+![Version](https://img.shields.io/badge/version-1.3.1-8b5cf6)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![Baserow](https://img.shields.io/badge/Baserow-3.0-5190ef)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white)
@@ -114,7 +114,7 @@ Danach Baserow im Browser öffnen und den Admin-Account registrieren.
 ```bash
 cd /opt/family-account-manager
 cp .env.example .env && chmod 600 .env
-docker compose build
+docker compose pull                          # fertiges Image von ghcr.io – kein lokaler Build nötig
 
 # Login-Passwort hashen → ADMIN_PASSWORD_HASH und SESSION_SECRET in .env eintragen
 docker compose run --rm -it dashboard node scripts/hash-password.mjs
@@ -159,13 +159,17 @@ Die ausführliche Schritt-für-Schritt-Anleitung steht in **[docs/de/01-installa
 ```bash
 cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # Backup vorher
 cd /opt/family-account-manager
-git pull
-docker compose build
+git pull                                     # nur für Doku-/Compose-Änderungen nötig
+docker compose pull
 docker compose run --rm dashboard node scripts/setup-baserow.mjs --no-token   # neue Felder/Tabellen ergänzen
 docker compose up -d
 ```
 
 Versionsspezifische Hinweise: [docs/de/06-update.md](docs/de/06-update.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)
+
+> [!TIP]
+> Bei jedem Release werden Images für `linux/amd64` und `linux/arm64` nach `ghcr.io/quadrix-hd/family-account-manager` veröffentlicht.
+> Selbst bauen statt herunterladen: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
 
 ## Backup
 
@@ -195,6 +199,7 @@ Restore, Cron und Serverumzug: [docs/de/03-backup-wartung.md](docs/de/03-backup-
 | `APP_LOCALE` | | Standardsprache der Oberfläche (`de`\|`en`). Ohne Angabe: Browsersprache, Fallback Englisch. Benutzer können per Sprachumschalter wechseln |
 | `BASEROW_SCHEMA_LANG` | | Sprache der Tabellen-/Feldnamen in Baserow (`de`\|`en`, Standard `de`), gibt das Setup-Skript aus |
 | `TZ` | | Zeitzone, Standard `Europe/Berlin` |
+| `DASHBOARD_IMAGE` | | Docker-Image, Standard `ghcr.io/quadrix-hd/family-account-manager:latest` – feste Version z. B. `:1.3.1` |
 
 Alle Variablen mit Kommentaren: [`.env.example`](.env.example)
 

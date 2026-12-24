@@ -7,7 +7,7 @@
 **A self-hosted dashboard for all of your family's accounts, logins and digital access –<br/>with an end-to-end encrypted vault and one-time share links.**
 
 [![CI](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.3.0-8b5cf6)
+![Version](https://img.shields.io/badge/version-1.3.1-8b5cf6)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![Baserow](https://img.shields.io/badge/Baserow-3.0-5190ef)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white)
@@ -114,7 +114,7 @@ Then open Baserow in your browser and register the admin account.
 ```bash
 cd /opt/family-account-manager
 cp .env.example .env && chmod 600 .env
-docker compose build
+docker compose pull                          # prebuilt image from ghcr.io – no local build needed
 
 # Hash the login password → add ADMIN_PASSWORD_HASH and SESSION_SECRET to .env
 docker compose run --rm -it dashboard node scripts/hash-password.mjs
@@ -159,13 +159,17 @@ The detailed step-by-step guide is in **[docs/01-installation.md](docs/01-instal
 ```bash
 cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # back up first
 cd /opt/family-account-manager
-git pull
-docker compose build
+git pull                                     # only needed for docs/compose changes
+docker compose pull
 docker compose run --rm dashboard node scripts/setup-baserow.mjs --no-token   # add new fields/tables (only when the schema changed)
 docker compose up -d
 ```
 
 Version-specific notes: [docs/06-updating.md](docs/06-updating.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
+
+> [!TIP]
+> Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/quadrix-hd/family-account-manager` on every release.
+> To build the image yourself instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
 
 ## Backup
 
@@ -195,6 +199,7 @@ Restore, cron and server migration: [docs/03-backup-maintenance.md](docs/03-back
 | `COMPLETENESS_IGNORE` | | Disable gap checks, e.g. `recovery,loginUrl` (possible: `login,password,owner,recovery,loginUrl`) |
 | `CACHE_TTL_SECONDS` | | Cache for Baserow data (default 30) |
 | `TZ` | | Time zone, default `Europe/Berlin` |
+| `DASHBOARD_IMAGE` | | Docker image, default `ghcr.io/quadrix-hd/family-account-manager:latest` – pin a version like `:1.3.1` |
 
 All variables with comments: [`.env.example`](.env.example)
 

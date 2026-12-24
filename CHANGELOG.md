@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+**New**
+- **Prebuilt Docker images** on GitHub Container Registry (`ghcr.io/quadrix-hd/family-account-manager`, amd64 + arm64),
+  published automatically on every release. Installing and updating is now `docker compose pull && docker compose up -d` – no local build.
+- `DASHBOARD_IMAGE` in `.env` pins a specific version (e.g. `:1.3.1`). Building locally is still possible with `docker-compose.build.yml`.
+
 ## 1.3.0
 
 **New**

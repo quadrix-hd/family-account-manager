@@ -15,6 +15,8 @@ COPY . .
 RUN npm run build
 
 FROM node:${NODE_VERSION} AS runner
+LABEL org.opencontainers.image.source="https://github.com/quadrix-hd/family-account-manager" \
+      org.opencontainers.image.title="Family Account Manager"
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \

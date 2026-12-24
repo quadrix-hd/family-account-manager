@@ -98,8 +98,8 @@ docker compose up -d
 
 ```bash
 cd /opt/family-account-manager
-# get the new version (git pull or extract the ZIP, keep .env)
-docker compose build --pull
+git pull                 # compose file/docs (optional)
+docker compose pull      # new image from ghcr.io
 docker compose up -d
 docker image prune -f
 ```
@@ -147,7 +147,7 @@ mkdir -p /opt/baserow && cp restore.sh /opt/baserow/ && cd /opt/baserow
 AGE_IDENTITY=/tmp/age-key.txt ./restore.sh /tmp/baserow_<date>.tar.age   # takes the Compose file + .env from the backup
 # Dashboard: copy the project to /opt/family-account-manager
 cd /opt/family-account-manager && cp /tmp/.env .env && chmod 600 .env
-docker compose build && docker compose up -d
+docker compose pull && docker compose up -d
 shred -u /tmp/age-key.txt /tmp/.env
 ```
 

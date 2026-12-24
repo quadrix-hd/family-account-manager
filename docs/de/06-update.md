@@ -12,7 +12,7 @@ cd /opt/family-account-manager && git pull
 #    (Installation aus ZIP: neue Version über die alte entpacken: cd /opt && unzip -o family-account-manager-<version>.zip)
 
 # 3. Neu bauen
-cd /opt/family-account-manager && docker compose build
+cd /opt/family-account-manager && docker compose pull
 
 # 4. Fehlende Tabellen/Felder in Baserow ergänzen (idempotent, ändert keine Daten)
 docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --no-token
@@ -20,6 +20,19 @@ docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --no-token
 # 5. Neue Variablen aus .env.example in die .env übernehmen, dann starten
 docker compose up -d
 ```
+
+## 1.3.0 → 1.3.1
+
+Ab jetzt kommt das Image fertig gebaut von ghcr.io – kein `docker compose build` mehr. Einmalig umstellen:
+
+```bash
+cd /opt/family-account-manager
+git pull                      # neue docker-compose.yml zeigt auf ghcr.io
+docker compose pull && docker compose up -d
+docker image rm family-account-manager:latest 2>/dev/null || true   # altes, lokal gebautes Image
+```
+
+Künftige Updates: `docker compose pull && docker compose up -d`.
 
 ## 1.2 → 1.3
 

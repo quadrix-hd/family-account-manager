@@ -59,7 +59,7 @@ Then open `BASEROW_PUBLIC_URL` in your browser (for a first test without a proxy
 ```bash
 cd /opt/family-account-manager
 cp .env.example .env && chmod 600 .env
-docker compose build
+docker compose pull      # prebuilt image from ghcr.io (amd64 + arm64)
 ```
 
 **Set the login password:**
@@ -149,4 +149,4 @@ Details and encryption: [03 – Backup & maintenance](03-backup-maintenance.md).
 | Logs | `docker compose logs -f` |
 | Restart | `docker compose restart` |
 | Stop | `docker compose down` (data stays in the volumes) |
-| Dashboard update | `docker compose build --pull && docker compose up -d` |
+| Dashboard update | `docker compose pull && docker compose up -d` |

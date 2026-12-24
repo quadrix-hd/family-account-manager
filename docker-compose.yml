@@ -5,8 +5,11 @@ name: family-account-manager
 
 services:
   dashboard:
-    build: .
-    image: family-account-manager:latest
+    # Prebuilt image from GitHub Container Registry (built by .github/workflows/release.yml).
+    # Pin a version with DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3.0 in .env.
+    # To build it yourself instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+    image: ${DASHBOARD_IMAGE:-ghcr.io/quadrix-hd/family-account-manager:latest}
+    pull_policy: always
     container_name: family-account-manager
     restart: unless-stopped
     env_file: .env

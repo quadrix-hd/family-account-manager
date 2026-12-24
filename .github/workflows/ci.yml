@@ -25,7 +25,9 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
 
   docker:
-    name: Docker-Image bauen
+    # On main the image is built and published by release.yml – here only for pull requests
+    name: Build Docker image
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
