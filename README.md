@@ -34,6 +34,7 @@ docker compose run --rm -it dashboard node scripts/hash-password.mjs     # → A
 docker compose run --rm -it dashboard node scripts/setup-baserow.mjs     # → Tabellen, Felder, Token, Table-IDs → in .env
 # PUBLIC_URL (für Freigabe-Links) und TRUST_PROXY_HOPS in .env setzen
 docker compose up -d
+docker compose run --rm dashboard node scripts/seed-providers.mjs       # optional: über 180 gängige Anbieter anlegen
 # → http://127.0.0.1:3000 (bzw. über den Reverse Proxy)
 ```
 
