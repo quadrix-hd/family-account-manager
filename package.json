@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "node .next/standalone/server.js",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "setup:baserow": "node --env-file-if-exists=.env scripts/setup-baserow.mjs",
     "hash-password": "node scripts/hash-password.mjs",
     "dev:mock": "MOCK_DB=.mock-baserow.json node scripts/dev/mock-baserow.mjs",
