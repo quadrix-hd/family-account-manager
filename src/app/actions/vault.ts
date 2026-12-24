@@ -4,12 +4,14 @@ import { z } from "zod";
 import { guarded } from "./_util";
 import { features, getSnapshot, getSystemValue, setSystemValue, updateRow, updateRows, updateSecrets } from "@/lib/baserow/repository";
 import type { ActionResult } from "@/lib/types";
+import { V } from "@/lib/domain/validation";
+import { getT } from "@/lib/i18n/server";
 
 /**
- * Der Server speichert nur verschlüsselte Daten. Er kann weder Tresor-Metadaten noch
- * Account-Geheimnisse entschlüsseln – das passiert ausschließlich im Browser.
+ * The server only stores encrypted data. It can decrypt neither vault metadata nor
+ * account secrets – that happens exclusively in the browser.
  */
-const envelope = z.string().regex(/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/, "Ungültiger Chiffretext").max(40_000);
+const envelope = z.string().regex(/^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22,}$/, V.invalidCiphertext).max(40_000);
 
 const metaSchema = z.object({
   v: z.literal(1),
@@ -40,37 +42,40 @@ export async function getVaultState(): Promise<ActionResult<VaultState>> {
 
 export async function initVault(meta: VaultMetaInput): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const m = metaSchema.parse(meta);
-    if (await getSystemValue(VAULT_KEY)) return { ok: false, error: "Es existiert bereits ein Tresor." };
+    if (await getSystemValue(VAULT_KEY)) return { ok: false, error: t.errors.vault.alreadyExists };
     await setSystemValue(VAULT_KEY, JSON.stringify(m));
-    return { ok: true, message: "Tresor eingerichtet" };
+    return { ok: true, message: t.errors.actions.vaultCreated };
   });
 }
 
 export async function updateVaultMeta(meta: VaultMetaInput): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const m = metaSchema.parse(meta);
     const current = await getSystemValue(VAULT_KEY);
-    if (!current) return { ok: false, error: "Kein Tresor vorhanden." };
-    // Tresor-Schlüssel darf nicht ausgetauscht werden: createdAt muss gleich bleiben
-    if (JSON.parse(current).createdAt !== m.createdAt) return { ok: false, error: "Tresor passt nicht." };
+    if (!current) return { ok: false, error: t.errors.vault.missing };
+    // The vault key must not be replaced: createdAt has to stay the same
+    if (JSON.parse(current).createdAt !== m.createdAt) return { ok: false, error: t.errors.vault.mismatch };
     await setSystemValue(VAULT_KEY, JSON.stringify(m));
-    return { ok: true, message: "Tresor aktualisiert" };
+    return { ok: true, message: t.errors.actions.vaultUpdated };
   });
 }
 
-/** Speichert den verschlüsselten Umschlag eines Accounts ("" = löschen) und pflegt den Passwortstatus. */
+/** Saves the encrypted envelope of an account ("" = delete) and maintains the password status. */
 export async function saveAccountSecret(id: number, secret: string, hasPassword: boolean): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const rowId = z.number().int().positive().parse(id);
     const env = secret === "" ? "" : envelope.parse(secret);
     const acc = (await getSnapshot()).accounts.find((a) => a.id === rowId);
-    if (!acc) return { ok: false, error: "Account nicht gefunden" };
+    if (!acc) return { ok: false, error: t.errors.accountNotFound };
     const patch: Record<string, string> = { secret: env };
     if (hasPassword && env && acc.passwordStatus !== "reset") patch.passwordStatus = "vault";
     if ((!hasPassword || !env) && acc.passwordStatus === "vault") patch.passwordStatus = "unknown";
     await updateRow("accounts", rowId, patch);
-    return { ok: true, message: "Zugangsdaten verschlüsselt gespeichert" };
+    return { ok: true, message: t.errors.actions.secretSaved };
   });
 }
 

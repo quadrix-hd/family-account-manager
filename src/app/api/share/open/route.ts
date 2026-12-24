@@ -6,11 +6,11 @@ import { getShareRaw, updateShare } from "@/lib/baserow/repository";
 import { parseShareSlug } from "@/lib/domain/share";
 
 /**
- * ÖFFENTLICH: Liefert den Chiffretext einer Freigabe und zählt den Aufruf.
- * Bewusst POST (nicht beim bloßen Seitenaufruf), damit Link-Vorschauen von Messengern
- * keine Einmal-Links "verbrauchen". Der Server kann den Inhalt nicht entschlüsseln.
+ * PUBLIC: returns the ciphertext of a share and counts the view.
+ * Deliberately POST (not on a plain page load) so that messenger link previews
+ * don't "use up" one-time links. The server cannot decrypt the content.
  */
-// Fabrik statt geteiltem Objekt: ein Response-Body kann nur einmal gelesen werden
+// Factory instead of a shared object: a response body can only be read once
 const invalid = () => NextResponse.json({ error: "invalid" }, { status: 404, headers: { "Cache-Control": "no-store" } });
 
 const locks = new Map<number, Promise<unknown>>();
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
       await updateShare(p.id, {
         views,
         lastViewedAt: new Date().toISOString(),
-        // Letzter erlaubter Aufruf: Chiffretext sofort vernichten
+        // Last allowed view: destroy the ciphertext immediately
         ...(exhausted ? { ciphertext: "" } : {}),
       });
       return NextResponse.json(

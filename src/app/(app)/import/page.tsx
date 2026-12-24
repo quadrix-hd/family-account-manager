@@ -1,14 +1,18 @@
 import { PageHeader } from "@/components/page-header";
 import { ImportWizard } from "./import-wizard";
 import { features, getSnapshot } from "@/lib/baserow/repository";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Import" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.importer.metaTitle };
+}
 
 export default async function ImportPage() {
-  const snap = await getSnapshot();
+  const [snap, t] = await Promise.all([getSnapshot(), getT()]);
   return (
     <div className="mx-auto max-w-6xl">
-      <PageHeader title="Accounts importieren" description="Aus der Passwort-Exportdatei von Chrome, Edge, Firefox, Safari/iPhone oder Bitwarden – inklusive verschlüsselter Passwörter." />
+      <PageHeader title={t.importer.title} description={t.importer.description} />
       <ImportWizard
         vaultEnabled={features().vault}
         persons={snap.persons.map((p) => ({ id: p.id, name: p.name }))}

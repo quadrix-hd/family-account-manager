@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# ---------- Family Account Manager – Produktions-Image ----------
+# ---------- Family Account Manager – production image ----------
 ARG NODE_VERSION=22-alpine
 
 FROM node:${NODE_VERSION} AS deps
@@ -22,11 +22,11 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0 \
     TZ=Europe/Berlin
 RUN addgroup -S -g 1001 app && adduser -S -u 1001 -G app app
-# Standalone-Server (enthält nur benötigte node_modules)
+# Standalone server (contains only the required node_modules)
 COPY --from=build --chown=app:app /app/.next/standalone ./
 COPY --from=build --chown=app:app /app/.next/static ./.next/static
 COPY --from=build --chown=app:app /app/public ./public
-# Setup-/Hilfsskripte + Schema (laufen ohne npm-Abhängigkeiten)
+# Setup/helper scripts + schema (run without npm dependencies)
 COPY --from=build --chown=app:app /app/scripts ./scripts
 COPY --from=build --chown=app:app /app/schema ./schema
 USER app

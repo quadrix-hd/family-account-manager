@@ -3,6 +3,7 @@ import { ThemeProvider as NextThemes, useTheme } from "next-themes";
 import { Moon, Sun, Monitor } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/i18n/client";
 
 export function ThemeProvider({ children, nonce }: { children: React.ReactNode; nonce?: string }) {
   return (
@@ -20,13 +21,14 @@ export function useMounted() {
 export function ThemeSwitcher({ className }: { className?: string }) {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
+  const t = useT();
   const opts = [
-    { v: "light", icon: Sun, l: "Hell" },
-    { v: "dark", icon: Moon, l: "Dunkel" },
-    { v: "system", icon: Monitor, l: "System" },
+    { v: "light", icon: Sun, l: t.shell.theme.light },
+    { v: "dark", icon: Moon, l: t.shell.theme.dark },
+    { v: "system", icon: Monitor, l: t.shell.theme.system },
   ];
   return (
-    <div className={cn("inline-flex rounded-lg border bg-muted/50 p-0.5", className)} role="radiogroup" aria-label="Theme">
+    <div className={cn("inline-flex rounded-lg border bg-muted/50 p-0.5", className)} role="radiogroup" aria-label={t.shell.theme.label}>
       {opts.map((o) => (
         <button
           key={o.v}

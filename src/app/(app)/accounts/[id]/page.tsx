@@ -14,18 +14,23 @@ import { SecretsCard } from "@/components/vault/secrets-card";
 import { features, listShares } from "@/lib/baserow/repository";
 import { appConfig } from "@/lib/env";
 import { loadAccountRows } from "@/lib/domain/view-models";
-import { ISSUE_LABELS } from "@/lib/domain/completeness";
-import { formatDate, hostname, relativeTime, safeHref } from "@/lib/utils";
+import { hostname, safeHref } from "@/lib/utils";
+import { formatDate, relativeTime } from "@/lib/i18n/format";
+import { getI18n, getT } from "@/lib/i18n/server";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { rows } = await loadAccountRows().catch(() => ({ rows: [] as Awaited<ReturnType<typeof loadAccountRows>>["rows"] }));
-  return { title: rows.find((r) => r.id === Number(id))?.name ?? "Account" };
+  const [{ rows }, t] = await Promise.all([
+    loadAccountRows().catch(() => ({ rows: [] as Awaited<ReturnType<typeof loadAccountRows>>["rows"] })),
+    getT(),
+  ]);
+  return { title: rows.find((r) => r.id === Number(id))?.name ?? t.accountDetail.fallbackTitle };
 }
 
-function Row({ icon: Icon, label, value, copy, mono, missing, children }: {
+async function Row({ icon: Icon, label, value, copy, mono, missing, children }: {
   icon: React.ElementType; label: string; value?: string; copy?: boolean; mono?: boolean; missing?: boolean; children?: React.ReactNode;
 }) {
+  const t = await getT();
   return (
     <div className="grid grid-cols-[minmax(0,160px)_1fr] items-start gap-4 py-3 sm:grid-cols-[200px_1fr]">
       <dt className="flex items-center gap-2 text-[13px] text-muted-foreground"><Icon className="size-4 shrink-0" />{label}</dt>
@@ -36,7 +41,7 @@ function Row({ icon: Icon, label, value, copy, mono, missing, children }: {
             {copy ? <CopyButton value={value} label={label} /> : null}
           </>
         ) : (
-          <span className={missing ? "text-warning" : "text-muted-foreground"}>{missing ? "fehlt" : "–"}</span>
+          <span className={missing ? "text-warning" : "text-muted-foreground"}>{missing ? t.accountDetail.missing : "–"}</span>
         ))}
       </dd>
     </div>
@@ -45,7 +50,8 @@ function Row({ icon: Icon, label, value, copy, mono, missing, children }: {
 
 export default async function AccountDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const { snap, rows } = await loadAccountRows();
+  const [{ snap, rows }, { t, locale }] = await Promise.all([loadAccountRows(), getI18n()]);
+  const D = t.accountDetail;
   const a = rows.find((r) => r.id === Number(id));
   if (!a) notFound();
   const provider = a.provider ? snap.providers.find((p) => p.id === a.provider!.id) : undefined;
@@ -57,7 +63,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
 
   return (
     <div className="mx-auto max-w-5xl">
-      <Link href="/accounts" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />Alle Accounts</Link>
+      <Link href="/accounts" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ChevronLeft className="size-4" />{D.allAccounts}</Link>
 
       <div className="flex animate-slide-up flex-col gap-5 pb-6 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-4">
@@ -65,13 +71,13 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="truncate text-2xl font-semibold tracking-tight">{a.name}</h1>
-              {a.archived ? <Badge tone="muted">Archiviert</Badge> : null}
+              {a.archived ? <Badge tone="muted">{D.archived}</Badge> : null}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
               <AccountStatusBadge value={a.accountStatus} />
               <PasswordStatusBadge value={a.passwordStatus} />
               <TwoFactorBadge value={a.twoFactorStatus} />
-              <span className="ml-1 text-xs text-muted-foreground">#{a.accountId ?? a.id} · aktualisiert {relativeTime(a.updatedAt)}</span>
+              <span className="ml-1 text-xs text-muted-foreground">{D.updatedAgo(a.accountId ?? a.id, relativeTime(locale, a.updatedAt))}</span>
             </div>
           </div>
         </div>
@@ -82,10 +88,10 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
         <div className="mb-5 flex animate-slide-up flex-col gap-3 rounded-xl border border-warning/30 bg-warning/5 p-4 sm:flex-row sm:items-center">
           <CircleAlert className="size-5 shrink-0 text-warning" />
           <div className="flex-1">
-            <p className="text-sm font-medium">Es fehlen noch Informationen</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">{a.issues.map((i) => <Badge key={i} tone="warning">{ISSUE_LABELS[i]}</Badge>)}</div>
+            <p className="text-sm font-medium">{D.missingInfo}</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">{a.issues.map((i) => <Badge key={i} tone="warning">{t.accounts.issues[i]}</Badge>)}</div>
           </div>
-          <Button asChild size="sm" variant="outline"><Link href={`/accounts/${a.id}/edit`}>Jetzt ergänzen</Link></Button>
+          <Button asChild size="sm" variant="outline"><Link href={`/accounts/${a.id}/edit`}>{D.completeNow}</Link></Button>
         </div>
       ) : null}
 
@@ -99,33 +105,33 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
             sharesEnabled={feats.shares}
           />
           <Card>
-            <CardHeader><CardTitle>Login</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{D.login}</CardTitle></CardHeader>
             <CardContent className="pt-1">
               <dl className="divide-y">
-                <Row icon={AtSign} label="Login-E-Mail" value={a.loginEmail} copy missing={a.issues.includes("login")} />
-                <Row icon={User} label="Benutzername" value={a.username} copy mono missing={a.issues.includes("login")} />
-                <Row icon={Globe} label="Login-URL" missing={a.issues.includes("loginUrl")}>
+                <Row icon={AtSign} label={D.loginEmail} value={a.loginEmail} copy missing={a.issues.includes("login")} />
+                <Row icon={User} label={D.username} value={a.username} copy mono missing={a.issues.includes("login")} />
+                <Row icon={Globe} label={D.loginUrl} missing={a.issues.includes("loginUrl")}>
                   {a.effectiveLoginUrl ? (
                     <>
                       <a href={a.effectiveLoginUrl} target="_blank" rel="noopener noreferrer" className="truncate text-primary hover:underline">{hostname(a.effectiveLoginUrl)}</a>
-                      {!a.loginUrl ? <Badge tone="muted">vom Anbieter</Badge> : null}
-                      <CopyButton value={a.effectiveLoginUrl} label="URL" />
+                      {!a.loginUrl ? <Badge tone="muted">{D.fromProvider}</Badge> : null}
+                      <CopyButton value={a.effectiveLoginUrl} label={D.url} />
                     </>
                   ) : undefined}
                 </Row>
-                <Row icon={Hash} label="Kunden-/Vertragsnr." value={a.customerNumber} copy mono />
+                <Row icon={Hash} label={D.customerNumber} value={a.customerNumber} copy mono />
               </dl>
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader><CardTitle>Sicherheit &amp; Recovery</CardTitle></CardHeader>
+            <CardHeader><CardTitle>{D.securityRecovery}</CardTitle></CardHeader>
             <CardContent className="pt-1">
               <dl className="divide-y">
-                <Row icon={KeyRound} label="Passwortstatus"><PasswordStatusBadge value={a.passwordStatus} /></Row>
-                <Row icon={ShieldCheck} label="2FA"><TwoFactorBadge value={a.twoFactorStatus} /></Row>
-                <Row icon={Vault} label="Passwortmanager" value={a.passwordManagerRef} copy />
-                <Row icon={LifeBuoy} label="Recovery" missing={a.issues.includes("recovery")}>
+                <Row icon={KeyRound} label={D.passwordStatus}><PasswordStatusBadge value={a.passwordStatus} /></Row>
+                <Row icon={ShieldCheck} label={D.twoFactor}><TwoFactorBadge value={a.twoFactorStatus} /></Row>
+                <Row icon={Vault} label={D.passwordManager} value={a.passwordManagerRef} copy />
+                <Row icon={LifeBuoy} label={D.recovery} missing={a.issues.includes("recovery")}>
                   {a.recovery ? <p className="whitespace-pre-wrap">{a.recovery}</p> : undefined}
                 </Row>
               </dl>
@@ -133,9 +139,9 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
           </Card>
 
           <Card>
-            <CardHeader><CardTitle className="flex items-center gap-2"><StickyNote className="size-4 text-muted-foreground" />Notizen</CardTitle></CardHeader>
+            <CardHeader><CardTitle className="flex items-center gap-2"><StickyNote className="size-4 text-muted-foreground" />{D.notes}</CardTitle></CardHeader>
             <CardContent>
-              {a.notes ? <p className="text-sm leading-relaxed whitespace-pre-wrap">{a.notes}</p> : <p className="text-sm text-muted-foreground">Keine Notizen.</p>}
+              {a.notes ? <p className="text-sm leading-relaxed whitespace-pre-wrap">{a.notes}</p> : <p className="text-sm text-muted-foreground">{D.noNotes}</p>}
             </CardContent>
           </Card>
         </div>
@@ -147,35 +153,35 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
                 <ScoreRing score={a.score} size={44} />
                 <div>
                   <div className="text-lg font-semibold tabular">{a.score}%</div>
-                  <div className="text-xs text-muted-foreground">vollständig dokumentiert</div>
+                  <div className="text-xs text-muted-foreground">{D.documented}</div>
                 </div>
                 {a.score === 100 ? <CircleCheck className="ml-auto size-5 text-success" /> : null}
               </div>
               <div className="h-px bg-border" />
               <div className="grid gap-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-muted-foreground"><UserRound className="size-4" />Person</span>
+                  <span className="flex items-center gap-2 text-muted-foreground"><UserRound className="size-4" />{D.person}</span>
                   {a.person ? (
                     <Link href={`/people/${a.person.id}`} className="flex items-center gap-2 hover:text-primary"><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" />{a.person.name}</Link>
-                  ) : <span className="text-warning">unbekannt</span>}
+                  ) : <span className="text-warning">{D.unknown}</span>}
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-muted-foreground"><Building2 className="size-4" />Anbieter</span>
+                  <span className="flex items-center gap-2 text-muted-foreground"><Building2 className="size-4" />{D.provider}</span>
                   {a.provider ? <Link href={`/accounts?provider=${a.provider.id}`} className="hover:text-primary">{a.provider.name}</Link> : <span className="text-muted-foreground">–</span>}
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-muted-foreground"><Tag className="size-4" />Kategorie</span>
+                  <span className="flex items-center gap-2 text-muted-foreground"><Tag className="size-4" />{D.category}</span>
                   {a.category ? (
                     <Link href={`/accounts?category=${a.category.id}`} className="flex items-center gap-2 hover:text-primary"><CategoryIcon icon={a.categoryIcon} color={a.categoryColor} size="sm" />{a.category.name}</Link>
                   ) : <span className="text-muted-foreground">–</span>}
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-muted-foreground"><Calendar className="size-4" />Erstellt</span>
-                  <span className="text-muted-foreground">{formatDate(a.createdAt)}</span>
+                  <span className="flex items-center gap-2 text-muted-foreground"><Calendar className="size-4" />{D.created}</span>
+                  <span className="text-muted-foreground">{formatDate(locale, a.createdAt)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="flex items-center gap-2 text-muted-foreground"><Calendar className="size-4" />Aktualisiert</span>
-                  <span className="text-muted-foreground">{formatDate(a.updatedAt, true)}</span>
+                  <span className="flex items-center gap-2 text-muted-foreground"><Calendar className="size-4" />{D.updated}</span>
+                  <span className="text-muted-foreground">{formatDate(locale, a.updatedAt, true)}</span>
                 </div>
               </div>
             </CardContent>
@@ -193,7 +199,7 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
 
           {siblings.length ? (
             <Card>
-              <CardHeader><CardTitle>Weitere Accounts von {person!.name}</CardTitle></CardHeader>
+              <CardHeader><CardTitle>{D.moreAccountsOf(person!.name)}</CardTitle></CardHeader>
               <CardContent className="grid gap-0.5 pt-2">
                 {siblings.map((s) => (
                   <Link key={s.id} href={`/accounts/${s.id}`} className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent/60">

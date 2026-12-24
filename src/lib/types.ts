@@ -1,9 +1,9 @@
-/** Domänentypen – unabhängig von Baserow-Feldnamen. Werden auch im Client verwendet. */
+/** Domain types – independent of Baserow field names. Also used on the client. */
 
 export type Ref = { id: number; name: string };
 
 export type FileRef = {
-  /** Interner Baserow-Dateiname (für Proxy-URL) */
+  /** Internal Baserow file name (for the proxy URL) */
   name: string;
   visibleName: string;
   isImage: boolean;
@@ -25,7 +25,7 @@ export type Account = {
   accountStatus: string | null;
   recovery: string;
   passwordManagerRef: string;
-  /** Ende-zu-Ende-verschlüsselter Umschlag ("v1.<iv>.<ct>") – nur der Browser kann ihn öffnen */
+  /** End-to-end encrypted envelope ("v1.<iv>.<ct>") – only the browser can open it */
   secret: string;
   hasSecret: boolean;
   notes: string;
@@ -80,7 +80,7 @@ export type Share = {
   revoked: boolean;
   lastViewedAt: string | null;
   createdAt: string | null;
-  /** abgeleitet */
+  /** derived */
   active: boolean;
 };
 

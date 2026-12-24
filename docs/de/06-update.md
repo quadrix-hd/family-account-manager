@@ -21,6 +21,17 @@ docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --no-token
 docker compose up -d
 ```
 
+## 1.2 → 1.3
+
+Keine Schema-Änderungen, `setup-baserow.mjs` muss nicht laufen. Neu sind zwei optionale Variablen:
+
+| Variable | Wirkung |
+|---|---|
+| `APP_LOCALE` | Standardsprache der Oberfläche (`de` oder `en`). Ohne Angabe entscheidet die Browsersprache, Fallback Englisch. Jeder Benutzer kann die Sprache selbst umschalten. |
+| `BASEROW_SCHEMA_LANG` | Sprache der Tabellen- und Feldnamen in Baserow (`de` oder `en`, Standard `de`) |
+
+Für bestehende (deutsche) Installationen ist nichts zu tun. Wer die Oberfläche fest auf Deutsch haben will, setzt `APP_LOCALE=de`.
+
 ## 1.1 → 1.2
 
 Keine Schema-Änderungen und keine neuen Pflicht-Variablen. In `COMPLETENESS_IGNORE` sind `email` und `username`

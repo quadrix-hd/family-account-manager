@@ -1,8 +1,8 @@
 import { startTransition, type FormEvent } from "react";
 
 /**
- * Sendet ein Formular an eine useActionState-Action, OHNE dass React 19 das Formular danach
- * automatisch zurücksetzt (sonst wären bei Validierungsfehlern alle Eingaben weg).
+ * Submits a form to a useActionState action WITHOUT React 19 resetting the form afterwards
+ * (otherwise all input would be lost on validation errors).
  */
 export function submitWithoutReset(action: (fd: FormData) => void) {
   return (e: FormEvent<HTMLFormElement>) => {

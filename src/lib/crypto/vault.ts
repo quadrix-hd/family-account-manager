@@ -1,12 +1,15 @@
 "use client";
 /**
- * Ende-zu-Ende-Verschlüsselung im Browser. Der Server sieht NIE Klartext oder Schlüssel.
+ * End-to-end encryption in the browser. The server NEVER sees plaintext or keys.
  *
- *  Master-Passwort ──Argon2id(salt)──▶ KEK ──AES-256-GCM──▶ entschlüsselt den Tresor-Schlüssel (VK)
- *  Wiederherstellungsschlüssel ──HKDF──▶ RK ──AES-256-GCM──▶ entschlüsselt ebenfalls den VK
- *  VK ──AES-256-GCM (AAD = "account:<id>")──▶ Geheimnisse je Account
+ *  master password ──Argon2id(salt)──▶ KEK ──AES-256-GCM──▶ decrypts the vault key (VK)
+ *  recovery key ──HKDF──▶ RK ──AES-256-GCM──▶ also decrypts the VK
+ *  VK ──AES-256-GCM (AAD = "account:<id>")──▶ secrets per account
  *
- * Umschlag-Format: "v1.<iv b64u>.<ciphertext+tag b64u>"
+ * Envelope format: "v1.<iv b64u>.<ciphertext+tag b64u>"
+ *
+ * Errors are thrown as stable codes (ERR_*); src/components/vault/vault-provider.tsx (CRYPTO_ERRORS)
+ * translates them for the UI.
  */
 import { argon2id } from "hash-wasm";
 import { b64u, fromB64u, randomBytes, toBase32, fromBase32, utf8 } from "./encoding";
@@ -16,9 +19,9 @@ export type KdfParams = { alg: "argon2id"; m: number; t: number; p: number; salt
 export type VaultMeta = {
   v: 1;
   kdf: KdfParams;
-  /** VK, verschlüsselt mit dem Master-Passwort */
+  /** VK, encrypted with the master password */
   wrapPw: string;
-  /** VK, verschlüsselt mit dem Wiederherstellungsschlüssel */
+  /** VK, encrypted with the recovery key */
   wrapRk: string;
   createdAt: string;
   updatedAt: string;
@@ -28,11 +31,11 @@ export type AccountSecret = {
   password?: string;
   totp?: string;
   note?: string;
-  /** Zeitpunkt der letzten Passwortänderung (ISO) */
+  /** Time of the last password change (ISO) */
   pwChangedAt?: string;
 };
 
-const DEFAULT_KDF = { alg: "argon2id" as const, m: 65536, t: 3, p: 1 }; // 64 MiB, OWASP-konform
+const DEFAULT_KDF = { alg: "argon2id" as const, m: 65536, t: 3, p: 1 }; // 64 MiB, OWASP-compliant
 
 async function aesKey(raw: Uint8Array<ArrayBuffer>, usages: KeyUsage[] = ["encrypt", "decrypt"]) {
   return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, usages);
@@ -74,7 +77,7 @@ export async function seal(key: CryptoKey, data: Uint8Array<ArrayBuffer>, aad?: 
 
 export async function open(key: CryptoKey, envelope: string, aad?: string): Promise<Uint8Array<ArrayBuffer>> {
   const [v, iv, ct] = envelope.split(".");
-  if (v !== "v1" || !iv || !ct) throw new Error("Unbekanntes Format");
+  if (v !== "v1" || !iv || !ct) throw new Error("ERR_UNKNOWN_FORMAT");
   const pt = await crypto.subtle.decrypt(
     { name: "AES-GCM", iv: fromB64u(iv), ...(aad ? { additionalData: utf8.encode(aad) } : {}) },
     key,
@@ -83,17 +86,17 @@ export async function open(key: CryptoKey, envelope: string, aad?: string): Prom
   return new Uint8Array(pt);
 }
 
-/** Wiederherstellungsschlüssel lesbar: XXXX-XXXX-… (Base32, 256 Bit) */
+/** Human-readable recovery key: XXXX-XXXX-… (Base32, 256 bits) */
 export function formatRecoveryKey(raw: Uint8Array): string {
   return toBase32(raw).match(/.{1,4}/g)!.join("-");
 }
 export function parseRecoveryKey(text: string): Uint8Array<ArrayBuffer> {
   const raw = fromBase32(text);
-  if (raw.length !== 32) throw new Error("Wiederherstellungsschlüssel unvollständig");
+  if (raw.length !== 32) throw new Error("ERR_INCOMPLETE_RECOVERY_KEY");
   return raw;
 }
 
-/** Neuer Tresor: erzeugt VK + Wiederherstellungsschlüssel */
+/** New vault: generates VK + recovery key */
 export async function createVault(password: string) {
   const vk = randomBytes(32);
   const recovery = randomBytes(32);
@@ -117,8 +120,8 @@ async function unwrapRaw(meta: VaultMeta, by: { password: string } | { recovery:
     if ("password" in by) return await open(await deriveKek(by.password, meta.kdf), meta.wrapPw, "vault-key");
     return await open(await recoveryKek(parseRecoveryKey(by.recovery)), meta.wrapRk, "vault-key");
   } catch (e) {
-    if (e instanceof Error && e.message.includes("unvollständig")) throw e;
-    throw new Error("password" in by ? "Master-Passwort falsch" : "Wiederherstellungsschlüssel falsch");
+    if (e instanceof Error && e.message === "ERR_INCOMPLETE_RECOVERY_KEY") throw e;
+    throw new Error("password" in by ? "ERR_WRONG_PASSWORD" : "ERR_WRONG_RECOVERY_KEY");
   }
 }
 
@@ -129,7 +132,7 @@ export async function unlockVault(meta: VaultMeta, by: { password: string } | { 
   return key;
 }
 
-/** Master-Passwort ändern (alt per Passwort ODER Wiederherstellungsschlüssel entsperren) */
+/** Change the master password (unlock the old one via password OR recovery key) */
 export async function rewrapPassword(meta: VaultMeta, by: { password: string } | { recovery: string }, newPassword: string): Promise<VaultMeta> {
   const raw = await unwrapRaw(meta, by);
   const kdf: KdfParams = { ...DEFAULT_KDF, salt: b64u(randomBytes(16)) };
@@ -138,7 +141,7 @@ export async function rewrapPassword(meta: VaultMeta, by: { password: string } |
   return { ...meta, kdf, wrapPw, updatedAt: new Date().toISOString() };
 }
 
-/** Neuen Wiederherstellungsschlüssel erzeugen (alter wird ungültig) */
+/** Generate a new recovery key (the old one becomes invalid) */
 export async function rewrapRecovery(meta: VaultMeta, password: string): Promise<{ meta: VaultMeta; recoveryKey: string }> {
   const raw = await unwrapRaw(meta, { password });
   const recovery = randomBytes(32);
@@ -156,7 +159,7 @@ export async function decryptSecret(key: CryptoKey, accountId: number, envelope:
   return JSON.parse(utf8.decode(pt)) as AccountSecret;
 }
 
-// ------------------------------------------------------------ Freigaben ----
+// ---------------------------------------------------------------- Shares ----
 export type SharePayload = {
   title: string;
   provider?: string;
@@ -169,7 +172,7 @@ export type SharePayload = {
   message?: string;
 };
 
-const SHARE_KDF = { m: 19456, t: 2, p: 1 }; // leichter, da zusätzlich zum 256-Bit-Linkschlüssel
+const SHARE_KDF = { m: 19456, t: 2, p: 1 }; // lighter, as it comes on top of the 256-bit link key
 
 async function shareKey(linkKey: Uint8Array<ArrayBuffer>, passphrase?: string, salt?: string): Promise<CryptoKey> {
   let ikm = linkKey;
@@ -209,12 +212,12 @@ export async function decryptShare(ciphertext: string, fragment: string, passphr
   return JSON.parse(utf8.decode(pt)) as SharePayload;
 }
 
-// ------------------------------------------------------- Passwort-Generator ----
+// ------------------------------------------------------ Password generator ----
 export function generatePassword(length = 20, opts = { symbols: true }): string {
   const sets = ["ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", opts.symbols ? "!#$%&*+-=?@_" : ""].filter(Boolean);
   const all = sets.join("");
   const pick = (chars: string) => {
-    // Ablehnungsverfahren gegen Modulo-Bias
+    // Rejection sampling against modulo bias
     const max = 256 - (256 % chars.length);
     for (;;) {
       const b = randomBytes(1)[0];

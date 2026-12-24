@@ -1,4 +1,4 @@
-/** Base64url / Base32 Helfer (Browser & Node) */
+/** Base64url / Base32 helpers (browser & Node) */
 export function b64u(bytes: Uint8Array): string {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
@@ -19,14 +19,15 @@ export function randomBytes(n: number): Uint8Array<ArrayBuffer> {
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
-/** RFC 4648 Base32 (für TOTP-Secrets) */
+/** RFC 4648 Base32 (for TOTP secrets) */
 export function fromBase32(input: string): Uint8Array<ArrayBuffer> {
   const clean = input.toUpperCase().replace(/[\s=-]/g, "");
   let bits = 0, value = 0;
   const out: number[] = [];
   for (const ch of clean) {
     const idx = B32.indexOf(ch);
-    if (idx < 0) throw new Error("Ungültiges Base32-Zeichen");
+    // Error code, translated in src/components/vault/vault-provider.tsx (CRYPTO_ERRORS)
+    if (idx < 0) throw new Error("ERR_INVALID_BASE32");
     value = (value << 5) | idx;
     bits += 5;
     if (bits >= 8) {

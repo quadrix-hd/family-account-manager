@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * Legt die gängigsten Anbieter (Katalog, über 180 Einträge) in Baserow an.
- * Bereits vorhandene Anbieter (gleicher Name) werden übersprungen – mehrfach ausführbar.
+ * Creates the most common providers (catalog, more than 180 entries) in Baserow.
+ * Providers that already exist (same name) are skipped – safe to run repeatedly.
  *
  *   docker compose run --rm dashboard node scripts/seed-providers.mjs
- *   … --only "Banken,Streaming,E-Mail"     nur bestimmte Kategorien
- *   … --dry-run                            nur anzeigen, nichts anlegen
+ *   … --only "Banking,Streaming,Email"     only certain categories (German or English names)
+ *   … --dry-run                            only show, create nothing
  *
- * Nutzt BASEROW_URL, BASEROW_API_TOKEN, BASEROW_PROVIDERS_TABLE_ID, BASEROW_CATEGORIES_TABLE_ID aus der .env.
+ * Uses BASEROW_URL, BASEROW_API_TOKEN, BASEROW_PROVIDERS_TABLE_ID, BASEROW_CATEGORIES_TABLE_ID from the .env.
+ * BASEROW_SCHEMA_LANG (de|en, default de) selects the language of the Baserow field names.
+ * Categories are matched by their German OR English name.
  */
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
@@ -19,28 +21,42 @@ const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
 const onlyIdx = args.indexOf("--only");
 if (onlyIdx >= 0 && !args[onlyIdx + 1]) {
-  console.error('--only braucht Kategorien, z. B. --only "Banken,Streaming"');
+  console.error('--only needs categories, e.g. --only "Banking,Streaming"');
   process.exit(1);
 }
-const only = onlyIdx >= 0 ? args[onlyIdx + 1].split(",").map((s) => s.trim().toLowerCase()) : null;
 
 const URL_ = (process.env.BASEROW_URL || "").replace(/\/+$/, "");
 const TOKEN = process.env.BASEROW_API_TOKEN;
 const PROV = process.env.BASEROW_PROVIDERS_TABLE_ID;
 const CATS = process.env.BASEROW_CATEGORIES_TABLE_ID;
 if (!URL_ || !TOKEN || !PROV || !CATS) {
-  console.error("BASEROW_URL, BASEROW_API_TOKEN, BASEROW_PROVIDERS_TABLE_ID und BASEROW_CATEGORIES_TABLE_ID müssen gesetzt sein.");
+  console.error("BASEROW_URL, BASEROW_API_TOKEN, BASEROW_PROVIDERS_TABLE_ID and BASEROW_CATEGORIES_TABLE_ID must be set.");
   process.exit(1);
 }
 
-// Feldnamen aus dem Schema (falls umbenannt), sonst Standard
-let F = { pName: "Name", website: "Website", login: "Login-URL", pCat: "Kategorie", cName: "Name" };
+// Field names from the schema in the configured language (BASEROW_SCHEMA_LANG), otherwise defaults
+const LANG = process.env.BASEROW_SCHEMA_LANG?.trim().toLowerCase() === "en" ? "en" : "de";
+let F = LANG === "en"
+  ? { pName: "Name", website: "Website", login: "Login URL", pCat: "Category", cName: "Name" }
+  : { pName: "Name", website: "Website", login: "Login-URL", pCat: "Kategorie", cName: "Name" };
+// German catalog category name → all accepted spellings (German + English)
+let aliases = (de) => [de];
 const schemaPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schema", "baserow-schema.json");
 if (existsSync(schemaPath)) {
-  const s = JSON.parse(readFileSync(schemaPath, "utf8")).tables;
-  const f = (t, k) => s[t].fields.find((x) => x.key === k)?.name;
-  F = { pName: s.providers.primary.name, website: f("providers", "website"), login: f("providers", "loginUrl"), pCat: f("providers", "category"), cName: s.categories.primary.name };
+  const schema = JSON.parse(readFileSync(schemaPath, "utf8"));
+  const s = schema.tables;
+  const nm = (x) => (x ? (LANG === "en" ? x.name_en ?? x.name : x.name) : undefined);
+  const f = (t, k) => nm(s[t].fields.find((x) => x.key === k));
+  F = { pName: nm(s.providers.primary), website: f("providers", "website"), login: f("providers", "loginUrl"), pCat: f("providers", "category"), cName: nm(s.categories.primary) };
+  const seed = schema.seed?.categories ?? [];
+  aliases = (de) => {
+    const c = seed.find((x) => x.name.toLowerCase() === de.toLowerCase());
+    return c ? [c.name, c.name_en].filter(Boolean) : [de];
+  };
 }
+const catNames = (de) => aliases(de).map((n) => n.toLowerCase());
+const displayCat = (de) => (LANG === "en" ? aliases(de)[1] ?? de : de);
+const only = onlyIdx >= 0 ? args[onlyIdx + 1].split(",").map((s) => s.trim().toLowerCase()) : null;
 
 async function api(method, p, body) {
   const r = await fetch(`${URL_}/api${p}`, {
@@ -65,25 +81,28 @@ try {
   const have = new Set(providers.map((p) => String(p[F.pName] || "").trim().toLowerCase()));
   const catId = new Map(categories.map((c) => [String(c[F.cName] || "").trim().toLowerCase(), c.id]));
 
-  const todo = CATALOG.filter((c) => !have.has(c.name.toLowerCase()) && (!only || only.includes(c.category.toLowerCase())));
+  // Baserow category ID for a catalog category – matched by German or English name
+  const findCat = (de) => catNames(de).map((n) => catId.get(n)).find((x) => x !== undefined);
+
+  const todo = CATALOG.filter((c) => !have.has(c.name.toLowerCase()) && (!only || catNames(c.category).some((n) => only.includes(n))));
   const skipped = CATALOG.length - todo.length;
-  console.log(`${todo.length} neue Anbieter, ${skipped} übersprungen (schon vorhanden${only ? " oder andere Kategorie" : ""}).`);
-  const missingCats = [...new Set(todo.map((c) => c.category).filter((n) => !catId.has(n.toLowerCase())))];
-  if (missingCats.length) console.log(`Hinweis: Kategorien nicht gefunden, Anbieter ohne Kategorie: ${missingCats.join(", ")}`);
+  console.log(`${todo.length} new providers, ${skipped} skipped (already present${only ? " or other category" : ""}).`);
+  const missingCats = [...new Set(todo.map((c) => c.category).filter((n) => findCat(n) === undefined))].map(displayCat);
+  if (missingCats.length) console.log(`Note: categories not found, providers created without category: ${missingCats.join(", ")}`);
 
   if (DRY) {
-    for (const c of todo) console.log(`  + ${c.name.padEnd(32)} ${c.category}`);
+    for (const c of todo) console.log(`  + ${c.name.padEnd(32)} ${displayCat(c.category)}`);
     process.exit(0);
   }
   const items = todo.map((c) => {
-    const id = catId.get(c.category.toLowerCase());
+    const id = findCat(c.category);
     return { [F.pName]: c.name, [F.website]: c.website, [F.login]: c.loginUrl, [F.pCat]: id ? [id] : [] };
   });
   for (let i = 0; i < items.length; i += 200) {
     await api("POST", `/database/rows/table/${PROV}/batch/?user_field_names=true`, { items: items.slice(i, i + 200) });
   }
-  console.log(`Fertig: ${items.length} Anbieter angelegt. Im Dashboard erscheinen sie spätestens nach 30 s (oder Einstellungen → Cache leeren).`);
+  console.log(`Done: ${items.length} providers created. They appear in the dashboard within 30 s (or Settings → Clear cache).`);
 } catch (e) {
-  console.error("Fehler:", e.message);
+  console.error("Error:", e.message);
   process.exit(1);
 }

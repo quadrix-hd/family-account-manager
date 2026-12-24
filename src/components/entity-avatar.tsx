@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { cn, hueFromString, initials } from "@/lib/utils";
 
-/** Avatar für Personen & Anbieter: Bild (über authentifizierten Proxy) oder Initialen mit stabiler Farbe. */
+/** Avatar for people & providers: image (via authenticated proxy) or initials with a stable colour. */
 export function EntityAvatar({
   name,
   src,
@@ -32,7 +32,7 @@ export function EntityAvatar({
       aria-hidden
       className={cn(
         "inline-grid shrink-0 place-items-center border font-semibold tracking-tight select-none",
-        // Farben über CSS-Variable --h: kräftig im Light Mode, gedeckt im Dark Mode
+        // Colours via CSS variable --h: vivid in light mode, muted in dark mode
         "border-[oklch(0.6_0.12_var(--h)/0.3)] bg-[linear-gradient(135deg,oklch(0.9_0.06_var(--h)),oklch(0.85_0.07_var(--h2)))] text-[oklch(0.42_0.14_var(--h))]",
         "dark:bg-[linear-gradient(135deg,oklch(0.42_0.12_var(--h)/0.55),oklch(0.3_0.08_var(--h2)/0.55))] dark:text-[oklch(0.82_0.1_var(--h))]",
         dims,

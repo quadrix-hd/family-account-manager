@@ -7,12 +7,28 @@ import {
   createVault, decryptSecret, encryptSecret, rewrapPassword, rewrapRecovery, unlockVault,
   type AccountSecret, type VaultMeta,
 } from "@/lib/crypto/vault";
+import { useT } from "@/lib/i18n/client";
+import type { Messages } from "@/lib/i18n/dictionary";
 import { UnlockDialog, SetupDialog, RecoveryDialog } from "./vault-dialogs";
 
+/** Error codes thrown by src/lib/crypto → i18n key, so the UI can show them translated. */
+const CRYPTO_ERRORS: Record<string, keyof Messages["vault"]["cryptoErrors"]> = {
+  ERR_WRONG_PASSWORD: "wrongPassword",
+  ERR_WRONG_RECOVERY_KEY: "wrongRecoveryKey",
+  ERR_INCOMPLETE_RECOVERY_KEY: "incompleteRecoveryKey",
+  ERR_INVALID_BASE32: "invalidBase32",
+  ERR_UNKNOWN_FORMAT: "unknownFormat",
+};
+
+function localizeError(t: Messages, e: unknown): unknown {
+  const key = e instanceof Error ? CRYPTO_ERRORS[e.message] : undefined;
+  return key ? new Error(t.vault.cryptoErrors[key]) : e;
+}
+
 /**
- * Tresor-Zustand im Browser. Der entschlüsselte Tresor-Schlüssel liegt NUR im Arbeitsspeicher
- * dieses Tabs (nicht extrahierbarer CryptoKey) – nie im localStorage, nie auf dem Server.
- * Neuladen der Seite oder Inaktivität sperrt den Tresor.
+ * Vault state in the browser. The decrypted vault key lives ONLY in the memory of this tab
+ * (non-extractable CryptoKey) – never in localStorage, never on the server.
+ * Reloading the page or inactivity locks the vault.
  */
 export type VaultStatus = "loading" | "disabled" | "uninitialized" | "locked" | "unlocked" | "error";
 
@@ -21,7 +37,7 @@ type Ctx = {
   meta: VaultMeta | null;
   autoLockMinutes: number;
   setAutoLockMinutes: (m: number) => void;
-  /** Öffnet bei Bedarf den Entsperren-/Einrichten-Dialog; true sobald entsperrt */
+  /** Opens the unlock/setup dialog if needed; resolves true once unlocked */
   ensureUnlocked: () => Promise<boolean>;
   lock: () => void;
   setup: (password: string) => Promise<string>;
@@ -38,11 +54,12 @@ const VaultContext = createContext<Ctx | null>(null);
 
 export function useVault(): Ctx {
   const c = useContext(VaultContext);
-  if (!c) throw new Error("useVault außerhalb von VaultProvider");
+  if (!c) throw new Error("useVault used outside of VaultProvider");
   return c;
 }
 
 export function VaultProvider({ children }: { children: React.ReactNode }) {
+  const t = useT();
   const [status, setStatus] = useState<VaultStatus>("loading");
   const [meta, setMeta] = useState<VaultMeta | null>(null);
   const [dialog, setDialog] = useState<null | "unlock" | "setup" | "recover">(null);
@@ -68,7 +85,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     lastActivity.current = Date.now();
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- einmalig nach Mount laden
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load once after mount
     void refresh();
     const saved = Number(localStorage.getItem("fam-autolock"));
     if (saved) setAutoLock(saved);
@@ -79,7 +96,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     setStatus((s) => (s === "unlocked" ? "locked" : s));
   }, []);
 
-  // Auto-Lock bei Inaktivität
+  // Auto-lock on inactivity
   useEffect(() => {
     const bump = () => (lastActivity.current = Date.now());
     const events = ["pointerdown", "keydown", "scroll"] as const;
@@ -87,14 +104,14 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     const iv = setInterval(() => {
       if (keyRef.current && Date.now() - lastActivity.current > autoLockMinutes * 60_000) {
         lock();
-        toast("Tresor wurde wegen Inaktivität gesperrt");
+        toast(t.vault.autoLocked);
       }
     }, 10_000);
     return () => {
       events.forEach((e) => window.removeEventListener(e, bump));
       clearInterval(iv);
     };
-  }, [autoLockMinutes, lock]);
+  }, [autoLockMinutes, lock, t]);
 
   const setAutoLockMinutes = (m: number) => {
     setAutoLock(m);
@@ -105,7 +122,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     if (keyRef.current) return true;
     let current = status;
     if (current === "loading" || current === "error") {
-      // Status noch nicht geladen (Klick direkt nach Seitenaufruf): jetzt laden statt ignorieren
+      // Status not loaded yet (click right after page load): load it now instead of ignoring the click
       const r = await getVaultState();
       if (r.ok && r.data) {
         current = !r.data.enabled ? "disabled" : r.data.meta ? "locked" : "uninitialized";
@@ -114,20 +131,24 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
       } else current = "error";
     }
     if (current === "error") {
-      toast.error("Tresor-Status konnte nicht geladen werden – ist Baserow erreichbar? Bitte erneut versuchen.");
+      toast.error(t.vault.stateLoadFailed);
       return false;
     }
     if (current === "disabled") {
-      toast.error("Tresor ist nicht eingerichtet (siehe Einstellungen).");
+      toast.error(t.vault.notSetUp);
       return false;
     }
     setDialog(current === "uninitialized" ? "setup" : "unlock");
     return new Promise<boolean>((res) => waiters.current.push(res));
-  }, [status]);
+  }, [status, t]);
+
+  const rethrow = (e: unknown): never => {
+    throw localizeError(t, e);
+  };
 
   const unlock = async (password: string) => {
-    if (!meta) throw new Error("Kein Tresor");
-    keyRef.current = await unlockVault(meta, { password });
+    if (!meta) throw new Error(t.vault.noVault);
+    keyRef.current = await unlockVault(meta, { password }).catch(rethrow);
     lastActivity.current = Date.now();
     setStatus("unlocked");
   };
@@ -143,8 +164,8 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   };
 
   const recover = async (recoveryKey: string, newPassword: string) => {
-    if (!meta) throw new Error("Kein Tresor");
-    const m = await rewrapPassword(meta, { recovery: recoveryKey }, newPassword);
+    if (!meta) throw new Error(t.vault.noVault);
+    const m = await rewrapPassword(meta, { recovery: recoveryKey }, newPassword).catch(rethrow);
     const r = await updateVaultMeta(m);
     if (!r.ok) throw new Error(r.error);
     setMeta(m);
@@ -153,16 +174,16 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   };
 
   const changePassword = async (oldPassword: string, newPassword: string) => {
-    if (!meta) throw new Error("Kein Tresor");
-    const m = await rewrapPassword(meta, { password: oldPassword }, newPassword);
+    if (!meta) throw new Error(t.vault.noVault);
+    const m = await rewrapPassword(meta, { password: oldPassword }, newPassword).catch(rethrow);
     const r = await updateVaultMeta(m);
     if (!r.ok) throw new Error(r.error);
     setMeta(m);
   };
 
   const regenerateRecovery = async (password: string) => {
-    if (!meta) throw new Error("Kein Tresor");
-    const { meta: m, recoveryKey } = await rewrapRecovery(meta, password);
+    if (!meta) throw new Error(t.vault.noVault);
+    const { meta: m, recoveryKey } = await rewrapRecovery(meta, password).catch(rethrow);
     const r = await updateVaultMeta(m);
     if (!r.ok) throw new Error(r.error);
     setMeta(m);
@@ -170,12 +191,12 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   };
 
   const encrypt = async (accountId: number, secret: AccountSecret) => {
-    if (!keyRef.current) throw new Error("Tresor ist gesperrt");
+    if (!keyRef.current) throw new Error(t.vault.locked);
     lastActivity.current = Date.now();
     return encryptSecret(keyRef.current, accountId, secret);
   };
   const decrypt = async (accountId: number, envelope: string) => {
-    if (!keyRef.current) throw new Error("Tresor ist gesperrt");
+    if (!keyRef.current) throw new Error(t.vault.locked);
     return decryptSecret(keyRef.current, accountId, envelope);
   };
 

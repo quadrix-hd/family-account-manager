@@ -4,8 +4,9 @@ import { z } from "zod";
 import { guarded } from "./_util";
 import { createRows } from "@/lib/baserow/repository";
 import type { ActionResult } from "@/lib/types";
+import { getT } from "@/lib/i18n/server";
 
-/** Import OHNE Geheimnisse: Passwörter werden danach im Browser verschlüsselt und separat gespeichert. */
+/** Import WITHOUT secrets: passwords are encrypted in the browser afterwards and saved separately. */
 const url = z.string().trim().max(2000).transform((v) => {
   if (!v) return "";
   try {
@@ -38,6 +39,7 @@ const schema = z.object({
 
 export async function importAccounts(input: z.input<typeof schema>): Promise<ActionResult<{ created: { key: string; id: number }[]; providers: number }>> {
   return guarded(async () => {
+    const t = await getT();
     const d = schema.parse(input);
     const provIds = await createRows(
       "providers",
@@ -60,7 +62,7 @@ export async function importAccounts(input: z.input<typeof schema>): Promise<Act
     return {
       ok: true,
       data: { created: d.accounts.map((a, i) => ({ key: a.key, id: ids[i] })), providers: provIds.length },
-      message: `${ids.length} Accounts und ${provIds.length} Anbieter importiert`,
+      message: t.errors.actions.imported(ids.length, provIds.length),
     };
   });
 }

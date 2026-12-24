@@ -2,15 +2,20 @@ import { Link2 } from "lucide-react";
 import { PageHeader, EmptyState } from "@/components/page-header";
 import { SharesTable } from "./shares-table";
 import { features, getSnapshot, listShares } from "@/lib/baserow/repository";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Freigaben" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.shares.title };
+}
 
 export default async function SharesPage() {
+  const t = await getT();
   if (!features().shares)
     return (
       <>
-        <PageHeader title="Freigaben" />
-        <EmptyState icon={Link2} title="Noch nicht eingerichtet" description="Setup-Skript mit --no-token erneut ausführen und BASEROW_SHARES_TABLE_ID sowie BASEROW_SYSTEM_TABLE_ID in die .env eintragen." />
+        <PageHeader title={t.shares.title} />
+        <EmptyState icon={Link2} title={t.shares.notSetUpTitle} description={t.shares.notSetUpDescription} />
       </>
     );
   const [shares, snap] = await Promise.all([listShares(), getSnapshot()]);
@@ -18,7 +23,7 @@ export default async function SharesPage() {
   const active = shares.filter((s) => s.active).length;
   return (
     <>
-      <PageHeader title="Freigaben" description={`${active} aktive Links · Inhalte sind Ende-zu-Ende-verschlüsselt, hier siehst du nur Metadaten.`} />
+      <PageHeader title={t.shares.title} description={t.shares.summary(active)} />
       <SharesTable shares={shares} accountNames={names} />
     </>
   );

@@ -1,11 +1,15 @@
 import { PageHeader } from "@/components/page-header";
 import { PeopleGrid } from "./people-grid";
 import { loadAccountRows, mediaUrl } from "@/lib/domain/view-models";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Familienmitglieder" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.people.title };
+}
 
 export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ new?: string }> }) {
-  const [{ snap, rows }, sp] = await Promise.all([loadAccountRows(), searchParams]);
+  const [{ snap, rows }, sp, t] = await Promise.all([loadAccountRows(), searchParams, getT()]);
   const active = rows.filter((r) => !r.archived);
   const people = snap.persons.map((p) => {
     const mine = active.filter((a) => a.person?.id === p.id);
@@ -21,7 +25,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
   const orphan = active.filter((a) => !a.person).length;
   return (
     <>
-      <PageHeader title="Familienmitglieder" description={`${snap.persons.length} Personen${orphan ? ` · ${orphan} ${orphan === 1 ? "Account" : "Accounts"} ohne Zuordnung` : ""}`} />
+      <PageHeader title={t.people.title} description={t.people.summary(snap.persons.length, orphan)} />
       <PeopleGrid people={people} openNew={sp.new === "1"} orphan={orphan} />
     </>
   );

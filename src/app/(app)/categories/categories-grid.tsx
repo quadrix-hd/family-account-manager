@@ -7,16 +7,18 @@ import { Button } from "@/components/ui/button";
 import { CategoryIcon } from "@/components/category-icon";
 import { EmptyState } from "@/components/page-header";
 import { CategoryDialog } from "@/components/entity-dialogs";
+import { useT } from "@/lib/i18n/client";
 
 type Item = { category: Category; count: number; providers: number };
 
 export function CategoriesGrid({ items }: { items: Item[] }) {
   const [edit, setEdit] = useState<Category | null | undefined>(undefined);
+  const m = useT().categories;
   return (
     <>
-      <div className="mb-4 flex justify-end"><Button onClick={() => setEdit(null)}><Plus />Kategorie</Button></div>
+      <div className="mb-4 flex justify-end"><Button onClick={() => setEdit(null)}><Plus />{m.addButton}</Button></div>
       {items.length === 0 ? (
-        <EmptyState icon={Tags} title="Keine Kategorien" description="Das Setup-Skript legt Standardkategorien an – oder erstelle eigene." action={<Button onClick={() => setEdit(null)}><Plus />Kategorie anlegen</Button>} />
+        <EmptyState icon={Tags} title={m.emptyTitle} description={m.emptyDescription} action={<Button onClick={() => setEdit(null)}><Plus />{m.addCategory}</Button>} />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {items.map(({ category: c, count, providers }, i) => (
@@ -25,15 +27,15 @@ export function CategoriesGrid({ items }: { items: Item[] }) {
                 <CategoryIcon icon={c.icon} color={c.color} size="lg" />
                 <div className="min-w-0 flex-1">
                   <Link href={`/accounts?category=${c.id}`} className="font-medium after:absolute after:inset-0 hover:text-primary">{c.name}</Link>
-                  <p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{c.description || "Keine Beschreibung"}</p>
+                  <p className="mt-0.5 line-clamp-2 text-[13px] text-muted-foreground">{c.description || m.noDescription}</p>
                 </div>
-                <Button variant="ghost" size="icon-sm" className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setEdit(c)} aria-label={`${c.name} bearbeiten`}>
+                <Button variant="ghost" size="icon-sm" className="relative z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100" onClick={() => setEdit(c)} aria-label={m.editLabel(c.name)}>
                   <Pencil />
                 </Button>
               </div>
               <div className="mt-4 flex gap-4 border-t pt-3 text-[13px]">
-                <span><span className="font-semibold tabular">{count}</span> <span className="text-muted-foreground">Accounts</span></span>
-                <span><span className="font-semibold tabular">{providers}</span> <span className="text-muted-foreground">Anbieter</span></span>
+                <span><span className="font-semibold tabular">{count}</span> <span className="text-muted-foreground">{m.accounts}</span></span>
+                <span><span className="font-semibold tabular">{providers}</span> <span className="text-muted-foreground">{m.providers}</span></span>
               </div>
             </div>
           ))}

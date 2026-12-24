@@ -5,6 +5,7 @@ import { BaserowError } from "@/lib/baserow/client";
 import { features, getSnapshot, listShares } from "@/lib/baserow/repository";
 import { enrich } from "@/lib/domain/view-models";
 import { appConfig, readBaserowEnv } from "@/lib/env";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         shares: features().shares ? await listShares().then((l) => l.filter((x) => x.active).length, () => 0) : 0,
       };
     } catch (e) {
-      content = <ConnectionNotice message={e instanceof BaserowError ? e.userMessage : "Unerwarteter Fehler beim Laden."} />;
+      content = <ConnectionNotice message={e instanceof BaserowError ? e.userMessageFor(await getT()) : (await getT()).shell.notice.unexpected} />;
     }
   }
 

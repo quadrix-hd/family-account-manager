@@ -2,19 +2,21 @@
 import { Lock, LockOpen, ShieldPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/misc";
+import { useT } from "@/lib/i18n/client";
 import { useVault } from "./vault-provider";
 
 export function VaultIndicator({ collapsed }: { collapsed: boolean }) {
   const { status, lock, ensureUnlocked } = useVault();
+  const t = useT();
   if (status === "loading" || status === "disabled") return null;
   if (status === "error")
     return (
       <button onClick={() => void ensureUnlocked()} className="flex h-9 w-full items-center gap-2 rounded-lg border border-warning/30 px-2.5 text-[12px] text-warning">
-        <Lock className="size-4 shrink-0" />{!collapsed ? "Tresor nicht erreichbar – erneut" : null}
+        <Lock className="size-4 shrink-0" />{!collapsed ? t.vault.unreachable : null}
       </button>
     );
   const unlocked = status === "unlocked";
-  const label = unlocked ? "Tresor entsperrt – klicken zum Sperren" : status === "uninitialized" ? "Tresor einrichten" : "Tresor gesperrt – klicken zum Entsperren";
+  const label = unlocked ? t.vault.unlockedHint : status === "uninitialized" ? t.vault.setup : t.vault.lockedHint;
   const Icon = unlocked ? LockOpen : status === "uninitialized" ? ShieldPlus : Lock;
   return (
     <Tooltip content={label} side="right">
@@ -28,7 +30,7 @@ export function VaultIndicator({ collapsed }: { collapsed: boolean }) {
         aria-label={label}
       >
         <Icon className="size-4 shrink-0" />
-        {!collapsed ? <span className="flex-1 truncate text-left">{unlocked ? "Tresor entsperrt" : status === "uninitialized" ? "Tresor einrichten" : "Tresor gesperrt"}</span> : null}
+        {!collapsed ? <span className="flex-1 truncate text-left">{unlocked ? t.vault.unlocked : status === "uninitialized" ? t.vault.setup : t.vault.lockedShort}</span> : null}
       </button>
     </Tooltip>
   );

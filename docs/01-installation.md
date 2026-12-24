@@ -1,60 +1,60 @@
-# 01 – Installation auf dem Homeserver
+# 01 – Installation on a home server
 
-Voraussetzung: ein Linux-Server (Debian/Ubuntu o. ä.) mit Internetzugang. Es wird **nichts** als vorinstalliert angenommen.
+Requirements: a Linux server (Debian/Ubuntu or similar) with internet access. **Nothing** is assumed to be preinstalled.
 
-## 1. Docker installieren
+## 1. Install Docker
 
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER      # danach einmal ab- und wieder anmelden
+sudo usermod -aG docker $USER      # log out and back in once afterwards
 docker version && docker compose version
 ```
 
-> Docker umgeht `ufw`-Regeln für veröffentlichte Ports. Deshalb binden beide Stacks standardmäßig nur an `127.0.0.1`. Erreichbar sind sie dann über den Reverse Proxy (siehe [04](04-reverse-proxy-netzwerk.md)).
+> Docker bypasses `ufw` rules for published ports. That is why both stacks bind to `127.0.0.1` only by default. They are then reachable through the reverse proxy (see [04](04-reverse-proxy-network.md)).
 
-## 2. Projekt ablegen
+## 2. Get the project
 
 ```bash
 sudo git clone https://github.com/quadrix-hd/family-account-manager.git /opt/family-account-manager
 cd /opt/family-account-manager
 ```
 
-## 3. Gemeinsames Docker-Netzwerk
+## 3. Shared Docker network
 
-Dashboard und Baserow sind **zwei unabhängige Compose-Projekte**. Sie sprechen über ein externes Netzwerk miteinander:
+The dashboard and Baserow are **two independent Compose projects**. They talk to each other over an external network:
 
 ```bash
 docker network create baserow-shared
 ```
 
-## 4. Baserow starten
+## 4. Start Baserow
 
 ```bash
 cd infrastructure/baserow
 cp .env.example .env && chmod 600 .env
 ```
 
-In `.env` setzen:
+Set in `.env`:
 
-| Variable | Wert |
+| Variable | Value |
 |---|---|
-| `BASEROW_PUBLIC_URL` | Adresse im Browser, z. B. `https://baserow.data-dock.net`. Muss exakt stimmen! |
-| `SECRET_KEY` | `openssl rand -hex 32` – **nie ändern, mitsichern** |
+| `BASEROW_PUBLIC_URL` | Address used in the browser, e.g. `https://baserow.example.com`. Must match exactly! |
+| `SECRET_KEY` | `openssl rand -hex 32` – **never change it, always back it up** |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
 | `REDIS_PASSWORD` | `openssl rand -hex 24` |
-| `BASEROW_BIND` / `BASEROW_PORT` | Standard `127.0.0.1:8080`. Läuft der Reverse Proxy auf einem anderen Host, die LAN-IP des Servers eintragen und per Firewall nur den Proxy (z. B. Newt) zulassen. |
+| `BASEROW_BIND` / `BASEROW_PORT` | Default `127.0.0.1:8080`. If the reverse proxy runs on another host, enter the server's LAN IP and allow only the proxy (e.g. Newt) through the firewall. |
 
 ```bash
 docker compose up -d
-docker compose ps                 # alle drei Container "healthy"/"running"
-docker compose logs -f baserow    # warten auf "Baserow is now available" (erster Start dauert ein paar Minuten)
+docker compose ps                 # all three containers "healthy"/"running"
+docker compose logs -f baserow    # wait for "Baserow is now available" (the first start takes a few minutes)
 ```
 
-Dann im Browser `BASEROW_PUBLIC_URL` öffnen (für einen ersten Test ohne Proxy: `http://127.0.0.1:8080`, z. B. per SSH-Tunnel `ssh -L 8080:127.0.0.1:8080 server`).
+Then open `BASEROW_PUBLIC_URL` in your browser (for a first test without a proxy: `http://127.0.0.1:8080`, e.g. through an SSH tunnel `ssh -L 8080:127.0.0.1:8080 server`).
 
-**Admin-Account anlegen:** Auf der Startseite registrieren. Der **erste** registrierte Benutzer wird automatisch Instanz-Admin. Danach unter *Admin → Einstellungen* „Registrierung erlauben“ deaktivieren.
+**Create the admin account:** register on the start page. The **first** registered user automatically becomes the instance admin. Afterwards, disable "Allow new signups" under *Admin → Settings*.
 
-## 5. Dashboard konfigurieren
+## 5. Configure the dashboard
 
 ```bash
 cd /opt/family-account-manager
@@ -62,21 +62,25 @@ cp .env.example .env && chmod 600 .env
 docker compose build
 ```
 
-**Login-Passwort festlegen:**
+**Set the login password:**
 
 ```bash
 docker compose run --rm -it dashboard node scripts/hash-password.mjs
 ```
 
-Die ausgegebenen Zeilen `ADMIN_PASSWORD_HASH=…` und `SESSION_SECRET=…` in die `.env` übernehmen.
+Copy the printed lines `ADMIN_PASSWORD_HASH=…` and `SESSION_SECRET=…` into `.env`.
 
-**Baserow-Schema automatisch anlegen:**
+**Create the Baserow schema automatically:**
 
 ```bash
-docker compose run --rm -it dashboard node scripts/setup-baserow.mjs
+docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --lang en
 ```
 
-Das Skript fragt nach Baserow-E-Mail und -Passwort (werden nicht gespeichert) und legt Datenbank, sechs Tabellen, alle Felder, Relationen, Select-Optionen und die Standard-Kategorien an. Außerdem erzeugt es einen **auf diese Datenbank beschränkten Token**. Am Ende gibt es diese Werte aus:
+`--lang en` creates English table and field names (`Accounts`, `People`, `Providers`, …). Without it, the names are German.
+The schema language is independent of the UI language and cannot be switched later without renaming the tables and fields in Baserow,
+so choose it now.
+
+The script asks for your Baserow email and password (not stored) and creates the database, six tables, all fields, relations, select options and the default categories. It also creates a **token restricted to this database**. At the end it prints these values:
 
 ```
 BASEROW_ACCOUNTS_TABLE_ID=…
@@ -85,21 +89,28 @@ BASEROW_CATEGORIES_TABLE_ID=…
 BASEROW_PROVIDERS_TABLE_ID=…
 BASEROW_SHARES_TABLE_ID=…
 BASEROW_SYSTEM_TABLE_ID=…
+BASEROW_SCHEMA_LANG=en
 BASEROW_API_TOKEN=…
 ```
 
-→ in die `.env` des Dashboards eintragen. `BASEROW_URL` bleibt `http://baserow` (interner Name im Netz `baserow-shared`). Zusätzlich setzen:
+→ add them to the dashboard's `.env`. `BASEROW_URL` stays `http://baserow` (the internal name on the `baserow-shared` network). Also set:
 
 ```env
-PUBLIC_URL=https://accounts.example.com   # öffentliche Adresse – für Freigabe-Links
-TRUST_PROXY_HOPS=1                        # Anzahl Reverse Proxys davor (Pangolin = 1)
+PUBLIC_URL=https://accounts.example.com   # public address – used for share links
+TRUST_PROXY_HOPS=1                        # number of reverse proxies in front (Pangolin = 1)
+APP_LOCALE=en                             # optional: default UI language (en|de)
 ```
 
-Optional über 180 gängige Anbieter anlegen: `docker compose run --rm dashboard node scripts/seed-providers.mjs`
+| Variable | Meaning |
+|---|---|
+| `BASEROW_SCHEMA_LANG` | Language of the table and field names in Baserow (`en` or `de`, default `de`). Must match what the setup script created. |
+| `APP_LOCALE` | Default UI language for this installation (`en` or `de`). If unset, the browser language decides, falling back to English. Each user can switch the language in the sidebar, in the settings and on the login page (stored in a cookie). |
 
-Details, manuelle Einrichtung und Erklärungen: [02 – Baserow-Einrichtung](02-baserow-einrichtung.md).
+Optionally add 180+ common providers: `docker compose run --rm dashboard node scripts/seed-providers.mjs`
 
-## 6. Dashboard starten
+Details, manual setup and background: [02 – Baserow setup](02-baserow-setup.md).
+
+## 6. Start the dashboard
 
 ```bash
 docker compose up -d
@@ -107,35 +118,35 @@ docker compose ps
 docker compose logs -f dashboard
 ```
 
-Aufruf: `http://127.0.0.1:3000` bzw. über den Reverse Proxy. Unter **Einstellungen** zeigt die App den Verbindungsstatus und eine **Schema-Prüfung**.
+Open `http://127.0.0.1:3000` or go through the reverse proxy. Under **Settings** the app shows the connection status and a **schema check**.
 
-## 7. Reverse Proxy / HTTPS
+## 7. Reverse proxy / HTTPS
 
-Beide Dienste per HTTPS veröffentlichen, z. B.:
+Publish both services via HTTPS, e.g.:
 
 - `https://baserow.example.com` → `http://<server>:8080`
 - `https://accounts.example.com` → `http://<server>:3000`
 
-Beispiele für Pangolin, Caddy und Nginx Proxy Manager: [04](04-reverse-proxy-netzwerk.md).
+Examples for Pangolin, Caddy and Nginx Proxy Manager: [04](04-reverse-proxy-network.md).
 
-> Das Dashboard enthält sensible Daten. Nicht ohne HTTPS und nicht ohne zusätzliche Absicherung (VPN, SSO-Vorschaltung, IP-Allowlist) ins offene Internet stellen.
+> The dashboard contains sensitive data. Do not expose it to the open internet without HTTPS and without an additional layer of protection (VPN, SSO in front, IP allowlist).
 
-## 8. Backups einrichten
+## 8. Set up backups
 
 ```bash
 cd /opt/family-account-manager/infrastructure/baserow
-BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # Test (Schlüssel: age-keygen -o ~/age-key.txt)
+BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # test (key: age-keygen -o ~/age-key.txt)
 crontab -e             # 15 3 * * * cd /opt/family-account-manager/infrastructure/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh >> backup.log 2>&1
 ```
 
-Details und Verschlüsselung: [03 – Backup & Wartung](03-backup-wartung.md).
+Details and encryption: [03 – Backup & maintenance](03-backup-maintenance.md).
 
-## Nützliche Befehle
+## Useful commands
 
-| Zweck | Befehl |
+| Purpose | Command |
 |---|---|
 | Status | `docker compose ps` |
 | Logs | `docker compose logs -f` |
-| Neustart | `docker compose restart` |
-| Stoppen | `docker compose down` (Daten bleiben in den Volumes) |
-| Dashboard-Update | `docker compose build --pull && docker compose up -d` |
+| Restart | `docker compose restart` |
+| Stop | `docker compose down` (data stays in the volumes) |
+| Dashboard update | `docker compose build --pull && docker compose up -d` |

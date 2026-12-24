@@ -1,63 +1,82 @@
 # Changelog
 
+## 1.3.0
+
+**New**
+- **Bilingual UI (English/German)** with a language switcher in the sidebar, the settings and on the login page.
+  The language is chosen by cookie → `APP_LOCALE` (default for an installation) → browser language → English.
+- **English Baserow schema:** new installations can create English table and field names with
+  `setup-baserow.mjs --lang en`. The script prints `BASEROW_SCHEMA_LANG` together with the table IDs. Existing (German) installations keep `de`.
+- **Language-neutral select options:** password status, 2FA status and account status are handled as keys internally; option values are recognised in both languages.
+- `seed-providers.mjs` matches categories in English or German.
+- **English documentation**; the German guides are now in [docs/de](docs/de/01-installation.md), the German README in [README.de.md](README.de.md).
+- [CONTRIBUTING.md](CONTRIBUTING.md) with development setup, translation guide and PR checklist.
+
+**CI**
+- Route type generation (typegen) runs before the type check
+- Updated GitHub Actions
+- Dependabot updates are grouped
+
+**Update from 1.2:** no schema changes, see [docs/06-updating.md](docs/06-updating.md#12--13)
+
 ## 1.2.0
 
-**Sicherheit (Review mit drei Prüfern)**
-- Server Actions (z. B. Login) waren über die öffentlichen Pfade `/s/*` erreichbar – damit am vorgeschalteten SSO vorbei. Der Proxy blockt dort jetzt alles außer GET bzw. dem Share-Endpunkt
-- Login-Sperre ließ sich mit parallelen Anfragen umgehen (17 von 40 kamen durch). Jetzt: Fehlversuch wird vor der Prüfung gezählt, eine Anfrage pro IP gleichzeitig, max. 2 Passwort-Hashes parallel
-- Open Redirect nach dem Login (`?next=/%09/evil.com`) geschlossen
-- Content-Security-Policy mit Nonce pro Anfrage: eingeschleuste Inline-Skripte laufen nicht mehr
-- Tresor-Parameter (Argon2) serverseitig begrenzt, IDs in allen Actions geprüft
-- Beim Löschen eines Accounts werden aktive Freigaben widerrufen; Duplikate übernehmen den Status „Im Tresor gespeichert“ nicht mehr
+**Security (review by three reviewers)**
+- Server actions (e.g. login) were reachable via the public paths `/s/*` – bypassing an SSO in front. The proxy now blocks everything there except GET and the share endpoint
+- The login lockout could be bypassed with parallel requests (17 of 40 got through). Now: a failed attempt is counted before verification, one request per IP at a time, max. 2 password hashes in parallel
+- Open redirect after login (`?next=/%09/evil.com`) closed
+- Content Security Policy with a per-request nonce: injected inline scripts no longer run
+- Vault parameters (Argon2) limited server-side, IDs validated in all actions
+- Deleting an account revokes its active share links; duplicates no longer inherit the "Stored in vault" status
 
-**Behoben**
-- Import: Bei Teilfehlern entstanden beim erneuten Versuch Duplikate; lokale Adressen (IP/Port, `.local`) wurden falsch zusammengefasst; übersprungene Zeilen lassen sich manuell übernehmen; große Dateien werden seitenweise angezeigt
-- Vollständigkeit: „Login“ zählt jetzt E-Mail **oder** Benutzername; Passwort gilt als vorhanden, wenn es im Tresor liegt; Login-URL fällt auf die des Anbieters zurück (`COMPLETENESS_IGNORE`: `email`/`username` werden automatisch als `login` behandelt)
-- Formular: Fehler beim Speichern der Zugangsdaten bleiben sichtbar, erneutes Speichern legt keinen zweiten Account an; ungültiges 2FA-Secret blockiert das Speichern
-- Freigabe-Dialog, Tresor-Status bei Verbindungsfehler, Account-Namen als echte Links, Checkboxen auf Touch-Geräten sichtbar
+**Fixed**
+- Import: partial failures created duplicates on retry; local addresses (IP/port, `.local`) were merged incorrectly; skipped rows can be imported manually; large files are paginated
+- Completeness: "login" now counts email **or** username; the password counts as present if it is in the vault; the login URL falls back to the provider's (`COMPLETENESS_IGNORE`: `email`/`username` are treated as `login` automatically)
+- Form: errors while saving credentials stay visible, saving again no longer creates a second account; an invalid 2FA secret blocks saving
+- Share dialog, vault status on connection errors, account names as real links, checkboxes visible on touch devices
 
-**Backup/Restore**
-- `backup.sh`/`restore.sh` finden das Datenverzeichnis über den Container (Volume-Name egal), sichern zusätzlich die Compose-Datei und verweigern unverschlüsselte Backups ohne `ALLOW_PLAINTEXT=1`
-- Restore fragt bei abweichendem `SECRET_KEY` nach und bricht bei harmlosen `pg_restore`-Warnungen nicht mehr ab
-- Skripte gehören ins Baserow-Verzeichnis (z. B. `/opt/baserow`), siehe docs/03
+**Backup/restore**
+- `backup.sh`/`restore.sh` locate the data directory via the container (volume name does not matter), additionally back up the Compose file and refuse unencrypted backups without `ALLOW_PLAINTEXT=1`
+- Restore asks when the `SECRET_KEY` differs and no longer aborts on harmless `pg_restore` warnings
+- The scripts belong in the Baserow directory (e.g. `/opt/baserow`), see [docs/03](docs/03-backup-maintenance.md)
 
-**Sonstiges**
-- `seed-providers.mjs` ist im Image enthalten
-- Doku: Port-Freigabe/Firewall, Caddy-Ausnahmen für Freigabe-Links, Upload-Limit für nginx, Serverumzug überarbeitet
+**Other**
+- `seed-providers.mjs` is included in the image
+- Docs: port exposure/firewall, Caddy exceptions for share links, upload limit for nginx, server migration revised
 
 ## 1.1.1
 
-**Behoben (Review)**
-- Redirect-Schleife zwischen `/login` und `/` nach Container-Neustart mit noch gültigem Cookie
-- Avatar- und Logo-Uploads über 1 MB schlugen fehl (Server-Action-Limit jetzt 6 MB)
-- Sperrte sich der Tresor während der Eingabe, gingen neue Zugangsdaten beim Speichern ohne Warnung verloren. Jetzt kommt erst der Entsperren-Dialog
-- Klick auf „Entsperren“ direkt nach dem Seitenaufruf blieb wirkungslos
-- Hingen Zugangsdaten an einem anderen Tresor, blieb der Editor hängen. Jetzt gibt es eine Meldung, und die Daten können überschrieben werden
-- Öffentliche Seite verrutschte auf schmalen Handys
+**Fixed (review)**
+- Redirect loop between `/login` and `/` after a container restart with a still-valid cookie
+- Avatar and logo uploads over 1 MB failed (server action limit is now 6 MB)
+- If the vault locked while typing, new credentials were lost on save without warning. Now the unlock dialog appears first
+- Clicking "Unlock" right after the page loaded had no effect
+- If credentials belonged to a different vault, the editor hung. Now a message is shown and the data can be overwritten
+- Public page was misaligned on narrow phones
 
-**Härtung**
-- Content-Security-Policy mit `connect-src 'self'` (erschwert das Abfließen von Daten an fremde Server)
-- HSTS-Header
-- Rate-Limit auch beim Aufruf der öffentlichen Freigabe-Seite
-- Setup-Skript: Fallback, falls eine Baserow-Version Feldoptionen nicht kennt
+**Hardening**
+- Content Security Policy with `connect-src 'self'` (makes exfiltrating data to third-party servers harder)
+- HSTS header
+- Rate limit also when opening the public share page
+- Setup script: fallback if a Baserow version does not know certain field options
 
 ## 1.1.0
 
-**Neu**
-- **Tresor mit Ende-zu-Ende-Verschlüsselung:** Passwort, 2FA-Secret (mit Live-Code) und geheime Notiz je Account.
-  Die Verschlüsselung passiert im Browser (Argon2id + AES-256-GCM). Server, Baserow und Backups sehen nur Chiffretext.
-  Dazu gibt es einen Wiederherstellungsschlüssel, Auto-Lock und einen Passwort-Generator.
-- **Freigabe-Links:** Zugangsdaten per Link teilen, Ende-zu-Ende-verschlüsselt (der Schlüssel steht im `#`-Teil der URL).
-  Ablaufzeit, maximale Aufrufe (z. B. Einmal-Link) und optionale Passphrase sind einstellbar. Freigaben lassen sich widerrufen, die Übersicht liegt unter „Freigaben“.
-- **Import** aus Chrome/Edge/Brave, Firefox, Safari/iCloud und Bitwarden (CSV) mit Vorschau, Duplikat-Erkennung und
-  verschlüsselter Übernahme der Passwörter. Die Datei wird nur im Browser verarbeitet.
-- **Anbieter-Katalog** mit über 180 gängigen Diensten (Domain-Erkennung, Login-URL, Kategorie), dazu Vorschläge im Anbieter-Dialog.
-- Neuer Passwortstatus „Im Tresor gespeichert“ (wird automatisch gesetzt).
+**New**
+- **Vault with end-to-end encryption:** password, 2FA secret (with live code) and secret note per account.
+  Encryption happens in the browser (Argon2id + AES-256-GCM). The server, Baserow and backups only see ciphertext.
+  Includes a recovery key, auto-lock and a password generator.
+- **Share links:** share credentials via link, end-to-end encrypted (the key is in the `#` part of the URL).
+  Expiry, maximum views (e.g. one-time link) and an optional passphrase are configurable. Share links can be revoked; the overview is under "Shares".
+- **Import** from Chrome/Edge/Brave, Firefox, Safari/iCloud and Bitwarden (CSV) with preview, duplicate detection and
+  encrypted transfer of passwords. The file is processed in the browser only.
+- **Provider catalog** with 180+ common services (domain detection, login URL, category), plus suggestions in the provider dialog.
+- New password status "Stored in vault" (set automatically).
 
-**Sicherheit**
-- Login-Sperre ließ sich durch einen gefälschten `X-Forwarded-For`-Header umgehen. Die IP wird jetzt von rechts gelesen
-  (`TRUST_PROXY_HOPS`), zusätzlich gibt es eine globale Drosselung.
-- Sitzungen werden serverseitig geführt: Abmelden widerruft sie sofort, „Alle anderen abmelden“ ist in den Einstellungen.
-- Links aus Baserow-Daten werden auf http(s) beschränkt.
+**Security**
+- The login lockout could be bypassed with a forged `X-Forwarded-For` header. The IP is now read from the right
+  (`TRUST_PROXY_HOPS`), plus a global throttle.
+- Sessions are tracked server-side: logging out revokes them immediately, "Log out all other sessions" is in the settings.
+- Links from Baserow data are restricted to http(s).
 
-**Update von 1.0:** siehe [docs/06-update.md](docs/06-update.md)
+**Update from 1.0:** see [docs/06-updating.md](docs/06-updating.md#10--11)

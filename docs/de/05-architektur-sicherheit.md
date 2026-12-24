@@ -32,7 +32,8 @@
 | **Snapshot-Cache im Server** | Familiendaten sind klein. Alle Stammdaten-Tabellen werden gebündelt geladen (200er-Seiten), `CACHE_TTL_SECONDS` lang gehalten und nach jedem Schreibvorgang verworfen. Suche, Filter und Statistiken laufen im Speicher, das bleibt auch bei tausenden Accounts flott. Parallele Requests teilen sich einen Ladevorgang. |
 | **Kein `cacheComponents`** | Next 16 aktiviert Cache Components standardmäßig. Für eine komplett authentifizierte, dynamische Admin-App bringt das nur Komplexität. Caching passiert gezielt im Repository. |
 | **Server Actions statt eigener REST-API** | Weniger Angriffsfläche und Code. Next.js prüft Origin/Host bei Actions (CSRF-Schutz). Jede Action prüft zusätzlich die Session. |
-| **Select-Werte als Text, IDs intern** | Die App arbeitet mit lesbaren Werten (`"Aktiv"`). Das Repository mappt auf Baserow-Option-IDs und lädt die Feldmetadaten bei Bedarf nach. |
+| **Select-Werte als sprachneutrale Schlüssel** | Die App arbeitet mit Schlüsseln (`active`, `known`, …). Das Repository mappt sie auf Baserow-Option-IDs und erkennt die Optionswerte auf Deutsch und Englisch. Die Anzeige übersetzt die Oberfläche. |
+| **Zweisprachig ohne i18n-Bibliothek** | Typisierte Wörterbücher (`src/lib/i18n`), TypeScript erzwingt vollständige Übersetzungen. Sprache per Cookie → `APP_LOCALE` → Browsersprache. Tabellen- und Feldnamen in Baserow wahlweise Deutsch oder Englisch (`BASEROW_SCHEMA_LANG`). |
 | **Link-Felder einfach** | „Person“, „Anbieter“, „Kategorie“ sind in Baserow Links. Die App behandelt sie als 1:1 (erster Link) und stellt beim Setup „keine Mehrfach-Links“ ein, sofern die Baserow-Version das unterstützt. |
 | **Archivieren statt Löschen** | Boolean-Feld „Archiviert“. Archivierte Accounts fallen aus Statistiken und Listen, bleiben aber erhalten. Löschen geht trotzdem (Baserow-Papierkorb 72 h). |
 | **Vollständigkeit als Regeln** | `lib/domain/completeness.ts`, pure Functions. Per `COMPLETENESS_IGNORE` lassen sich einzelne Prüfungen abschalten (z. B. „Recovery“). Login-URL gilt auch als vorhanden, wenn der Anbieter eine hat. |
@@ -104,7 +105,7 @@ bei Ablauf oder Widerruf wird der Chiffretext gelöscht. Eine falsche Passphrase
 |---|---|
 | hat ein Baserow-Backup, den API-Token oder die DB | sieht nur Chiffretext, kann offline gegen Argon2id raten. Starkes Master-Passwort = praktisch aussichtslos |
 | hat dein Dashboard-Login, aber nicht das Master-Passwort | sieht Metadaten (Accounts, E-Mails), aber keine Passwörter |
-| kontrolliert den Server **dauerhaft** (Root auf docker02) | könnte manipuliertes JavaScript ausliefern und beim nächsten Entsperren das Master-Passwort abgreifen. Dieses Risiko hat jede Web-App mit E2E-Verschlüsselung (auch Bitwarden Web). Server deshalb aktuell und abgeschottet halten |
+| kontrolliert den Server **dauerhaft** (Root auf dem Docker-Host) | könnte manipuliertes JavaScript ausliefern und beim nächsten Entsperren das Master-Passwort abgreifen. Dieses Risiko hat jede Web-App mit E2E-Verschlüsselung (auch Bitwarden Web). Server deshalb aktuell und abgeschottet halten |
 | Schadsoftware/Keylogger auf deinem PC | kann alles mitlesen, auch hier hilft keine Verschlüsselung |
 | hat einen Freigabe-Link | kann ihn bis zum Ablauf bzw. Verbrauch öffnen. Kurz befristen, Einmal-Link nehmen, Passphrase getrennt schicken |
 

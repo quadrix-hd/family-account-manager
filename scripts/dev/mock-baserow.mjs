@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
- * NUR FÜR ENTWICKLUNG/TESTS: Minimaler Baserow-API-Nachbau (In-Memory, optional JSON-Persistenz).
- * Bildet genau die Endpunkte nach, die setup-baserow.mjs und das Dashboard verwenden.
+ * DEVELOPMENT/TESTING ONLY: minimal Baserow API emulation (in-memory, optional JSON persistence).
+ * Implements exactly the endpoints used by setup-baserow.mjs and the dashboard.
+ * Schema-language agnostic: works with German and English table/field names alike.
  *
  *   node scripts/dev/mock-baserow.mjs            # Port 8099, User admin@example.com / admin
  *   MOCK_PORT=8099 MOCK_DB=/tmp/mock.json node scripts/dev/mock-baserow.mjs
@@ -94,9 +95,9 @@ function rowOut(tid, row, userNames) {
 function cellIn(f, value) {
   switch (f.type) {
     case "link_row":
-      if (f.reverse_of) throw new Error("Mock: Schreiben auf Gegenfelder nicht unterstützt");
-      if (!Array.isArray(value)) throw new Error(`${f.name}: Array erwartet`);
-      if (f.link_row_multiple_relationships === false && value.length > 1) throw new Error(`${f.name}: nur ein Link erlaubt`);
+      if (f.reverse_of) throw new Error("Mock: writing to reverse link fields is not supported");
+      if (!Array.isArray(value)) throw new Error(`${f.name}: array expected`);
+      if (f.link_row_multiple_relationships === false && value.length > 1) throw new Error(`${f.name}: only one link allowed`);
       return value.map((x) => (typeof x === "object" ? x.id : Number(x)));
     case "single_select": {
       if (value === null || value === undefined) return null;
@@ -109,18 +110,18 @@ function cellIn(f, value) {
     case "boolean":
       return !!value;
     case "email":
-      if (value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) throw new Error(`${f.name}: ungültige E-Mail`);
+      if (value && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)) throw new Error(`${f.name}: invalid email`);
       return value ?? "";
     case "url":
-      if (value && !/^https?:\/\//.test(value) && !/^[\w-]+\.[\w.-]+/.test(value)) throw new Error(`${f.name}: ungültige URL`);
+      if (value && !/^https?:\/\//.test(value) && !/^[\w-]+\.[\w.-]+/.test(value)) throw new Error(`${f.name}: invalid URL`);
       return value ?? "";
     case "number":
       if (value === null || value === "" || value === undefined) return null;
-      if (Number.isNaN(Number(value))) throw new Error(`${f.name}: keine Zahl`);
+      if (Number.isNaN(Number(value))) throw new Error(`${f.name}: not a number`);
       return String(Math.trunc(Number(value)));
     case "date":
       if (!value) return null;
-      if (Number.isNaN(Date.parse(value))) throw new Error(`${f.name}: kein Datum`);
+      if (Number.isNaN(Date.parse(value))) throw new Error(`${f.name}: not a date`);
       return new Date(value).toISOString();
     case "created_on":
     case "last_modified":
@@ -203,7 +204,7 @@ const server = http.createServer(async (req, res) => {
   const userNames = url.searchParams.get("user_field_names") === "true";
   let mt;
   try {
-    // ---- Media (öffentlich, wie bei echtem Baserow)
+    // ---- Media (public, like real Baserow)
     if ((mt = m(/^\/media\/user_files\/([\w.-]+)$/)) && req.method === "GET") {
       const f = S.files[mt[1]];
       if (!f) return err(res, 404, "NOT_FOUND");

@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-/** Kuratierte Icon-Auswahl für Kategorien (Wert im Baserow-Feld "Icon"). */
+/** Curated icon selection for categories (value of the Baserow field "Icon"). */
 export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   mail: Mail, "shopping-cart": ShoppingCart, tv: Tv, shield: Shield, landmark: Landmark, "building-2": Building2,
   smartphone: Smartphone, wifi: Wifi, house: House, users: Users, "gamepad-2": Gamepad2, folder: Folder,
@@ -13,7 +13,7 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   cloud: Cloud, zap: Zap, music: Music, "credit-card": CreditCard, newspaper: Newspaper, baby: Baby, "paw-print": PawPrint,
 };
 
-/** Akzentfarben (Wert im Feld "Farbe") */
+/** Accent colours (value of the "Color" field) */
 export const CATEGORY_COLORS: Record<string, string> = {
   blue: "oklch(0.65 0.17 250)", sky: "oklch(0.72 0.13 230)", teal: "oklch(0.7 0.12 185)", emerald: "oklch(0.7 0.15 160)",
   lime: "oklch(0.78 0.18 130)", amber: "oklch(0.78 0.16 75)", orange: "oklch(0.72 0.18 50)", rose: "oklch(0.68 0.2 15)",

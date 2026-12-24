@@ -7,11 +7,11 @@ import { randomUUID } from "node:crypto";
 import { SESSION_COOKIE, passwordFingerprint, signSession, verifySessionToken } from "./session-token";
 import { addSession, hasSession, removeSession } from "./session-store";
 
-/** Data Access Layer: jede Seite, Server Action und API-Route prüft die Session hier erneut. */
+/** Data Access Layer: every page, Server Action and API route re-checks the session here. */
 export const getSession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const s = await verifySessionToken(token);
-  // Zusätzlich serverseitig prüfen: widerrufene/abgemeldete Sitzungen sind ungültig
+  // Additionally check server-side: revoked/logged-out sessions are invalid
   return s && hasSession(s.jti) ? s : null;
 });
 
@@ -21,7 +21,7 @@ export async function requireSession() {
   return s;
 }
 
-/** Für Server Actions / Route Handler: wirft statt Redirect */
+/** For Server Actions / route handlers: throws instead of redirecting */
 export async function assertSession() {
   const s = await getSession();
   if (!s) throw new Error("UNAUTHORIZED");
@@ -35,7 +35,7 @@ async function isHttps(): Promise<boolean> {
 
 export async function createSession(username: string) {
   const auth = readAuthEnv();
-  if (!auth.ok) throw new Error("Auth-Konfiguration unvollständig");
+  if (!auth.ok) throw new Error("Auth configuration incomplete");
   const maxAge = appConfig.sessionMaxAgeSeconds;
   const jti = randomUUID();
   const token = await signSession(
@@ -69,9 +69,9 @@ export async function destroySession() {
 }
 
 /**
- * Client-IP für Rate-Limits. X-Forwarded-For wird von RECHTS gelesen: Jeder Proxy hängt die IP
- * seines Vorgängers hinten an, der linke Teil kann vom Client frei gefälscht werden.
- * TRUST_PROXY_HOPS = Anzahl eigener Proxys davor (Pangolin/Traefik = 1).
+ * Client IP for rate limits. X-Forwarded-For is read from the RIGHT: every proxy appends the IP
+ * of its predecessor, the left part can be freely forged by the client.
+ * TRUST_PROXY_HOPS = number of your own proxies in front (Pangolin/Traefik = 1).
  */
 export async function clientIp(): Promise<string> {
   const h = await headers();

@@ -1,8 +1,8 @@
 import { SignJWT, jwtVerify } from "jose";
 
 /**
- * Session-Token (HS256-JWT im httpOnly-Cookie). Ohne "server-only", da auch proxy.ts es nutzt.
- * `pv` = Fingerprint des Passwort-Hashes: Passwortwechsel invalidiert alle Sessions.
+ * Session token (HS256 JWT in an httpOnly cookie). Without "server-only", as proxy.ts uses it too.
+ * `pv` = fingerprint of the password hash: changing the password invalidates all sessions.
  */
 export const SESSION_COOKIE = "fam_session";
 

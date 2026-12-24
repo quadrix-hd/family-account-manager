@@ -4,14 +4,15 @@ import { toAccount, toCategory, toPerson, toProvider, toShare, type RawRow } fro
 import { fieldName, optionValues, type TableKey } from "./schema";
 import { appConfig, baserowEnv } from "@/lib/env";
 import type { Share, Snapshot } from "@/lib/types";
+import { dictionaries, type Messages } from "@/lib/i18n/dictionary";
 
 /**
- * Repository: einzige Stelle, die Baserow-Daten liest/schreibt.
+ * Repository: the only place that reads/writes Baserow data.
  *
- * Familien-Datenbestände sind klein (hunderte bis wenige tausend Zeilen). Wir laden daher
- * alle vier Tabellen gebündelt, halten sie kurz im Speicher (CACHE_TTL_SECONDS, Default 30 s)
- * und filtern/suchen serverseitig im Speicher. Jede Schreiboperation invalidiert den Cache.
- * Ergebnis: schnelle Suche auch bei vielen Accounts, wenige API-Calls.
+ * Family data sets are small (hundreds to a few thousand rows). So we load all four tables
+ * together, keep them in memory briefly (CACHE_TTL_SECONDS, default 30 s) and filter/search
+ * in memory on the server. Every write invalidates the cache.
+ * Result: fast search even with many accounts, few API calls.
  */
 
 type Cache = {
@@ -24,12 +25,18 @@ const g = globalThis as unknown as { __famCache?: Cache };
 const cache: Cache = (g.__famCache ??= { fields: {}, generation: 0 });
 
 export class FeatureDisabledError extends Error {
-  constructor(feature: string) {
-    super(
-      `${feature} ist nicht eingerichtet: BASEROW_SHARES_TABLE_ID / BASEROW_SYSTEM_TABLE_ID fehlen. ` +
-        "Setup-Skript mit --no-token erneut ausführen und die Werte in die .env übernehmen.",
-    );
+  constructor(public feature: "shares" | "vault") {
+    super(FeatureDisabledError.text(dictionaries.de, feature));
     this.name = "FeatureDisabledError";
+  }
+
+  private static text(t: Messages, feature: "shares" | "vault"): string {
+    return t.errors.feature.disabled(t.errors.feature[feature]);
+  }
+
+  /** Message in the language of `t` (the default `message` is German). */
+  messageFor(t: Messages): string {
+    return FeatureDisabledError.text(t, this.feature);
   }
 }
 
@@ -48,7 +55,7 @@ export function tableId(t: TableKey): number {
     shares: env.BASEROW_SHARES_TABLE_ID,
     system: env.BASEROW_SYSTEM_TABLE_ID,
   }[t];
-  if (!id) throw new FeatureDisabledError(t === "shares" ? "Freigabe-Links" : "Der Tresor");
+  if (!id) throw new FeatureDisabledError(t === "shares" ? "shares" : "vault");
   return id;
 }
 
@@ -119,7 +126,7 @@ async function selectId(t: TableKey, key: string, value: string | null | undefin
 
 // ------------------------------------------------------------- Writes ----
 
-/** Generischer Payload-Builder: App-Keys → Baserow-Feldnamen, inkl. Typkonvertierung. */
+/** Generic payload builder: app keys → Baserow field names, incl. type conversion. */
 export type FieldPatch = Record<string, string | number | boolean | null | number[] | { name: string }[] | undefined>;
 
 const SELECT_KEYS: Partial<Record<TableKey, string[]>> = {
@@ -155,7 +162,7 @@ export async function createRows(t: TableKey, patches: FieldPatch[]): Promise<nu
   try {
     return await baserow.batchCreate(tableId(t), payloads);
   } finally {
-    invalidate(); // auch bei Teilfehlern (z. B. nach dem ersten 200er-Block) Cache verwerfen
+    invalidate(); // discard the cache even on partial failures (e.g. after the first block of 200)
   }
 }
 
@@ -190,7 +197,7 @@ export async function uploadImage(file: File): Promise<{ name: string }> {
 }
 
 // ------------------------------------------------------------- System ----
-/** Key/Value-Speicher in der Tabelle "System" (z. B. verschlüsselte Tresor-Metadaten). */
+/** Key/value store in the "System" table (e.g. encrypted vault metadata). */
 async function systemRows() {
   return baserow.listAllRows<RawRow>(tableId("system"));
 }
@@ -215,7 +222,7 @@ export async function listShares(): Promise<Share[]> {
   return rows.map(toShare).sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""));
 }
 
-/** Rohzeile inkl. Chiffretext (nur für den Öffnen-Endpunkt) */
+/** Raw row incl. ciphertext (only for the open endpoint) */
 export async function getShareRaw(id: number): Promise<{ share: Share; ciphertext: string; passSalt: string } | null> {
   try {
     const row = await baserow.getRow<RawRow>(tableId("shares"), id);
@@ -239,7 +246,7 @@ export async function createShare(patch: FieldPatch): Promise<number> {
   return row.id;
 }
 
-/** Verschiedene verschlüsselte Umschläge je Account in einem Rutsch speichern */
+/** Save different encrypted envelopes per account in one go */
 export async function updateSecrets(items: { id: number; secret: string }[]) {
   const f = fieldName("accounts", "secret");
   try {

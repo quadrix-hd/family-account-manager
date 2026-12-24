@@ -1,11 +1,15 @@
 import { PageHeader } from "@/components/page-header";
 import { CategoriesGrid } from "./categories-grid";
 import { loadAccountRows } from "@/lib/domain/view-models";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Kategorien" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.categories.title };
+}
 
 export default async function CategoriesPage() {
-  const { snap, rows } = await loadAccountRows();
+  const [{ snap, rows }, t] = await Promise.all([loadAccountRows(), getT()]);
   const active = rows.filter((r) => !r.archived);
   const items = snap.categories.map((c) => ({
     category: c,
@@ -14,7 +18,7 @@ export default async function CategoriesPage() {
   }));
   return (
     <>
-      <PageHeader title="Kategorien" description="Gruppierung von Anbietern und Accounts" />
+      <PageHeader title={t.categories.title} description={t.categories.description} />
       <CategoriesGrid items={items} />
     </>
   );

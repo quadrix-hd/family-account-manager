@@ -10,13 +10,18 @@ import { AccountListItem } from "@/components/account-bits";
 import { CategoryIcon, categoryColor } from "@/components/category-icon";
 import { EntityAvatar } from "@/components/entity-avatar";
 import { SearchButton } from "@/components/search-button";
-import { currentHour } from "@/lib/utils";
+import { currentHour } from "@/lib/i18n/format";
+import { getT } from "@/lib/i18n/server";
 import { computeStats, loadAccountRows, mediaUrl, sortByUpdated } from "@/lib/domain/view-models";
 
-export const metadata = { title: "Dashboard" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.dashboard.metaTitle };
+}
 
 export default async function DashboardPage() {
-  const { snap, rows } = await loadAccountRows();
+  const [{ snap, rows }, t] = await Promise.all([loadAccountRows(), getT()]);
+  const m = t.dashboard;
   const active = rows.filter((r) => !r.archived);
   const s = computeStats(rows, snap);
   const pct = s.total ? Math.round((s.complete / s.total) * 100) : 0;
@@ -36,20 +41,20 @@ export default async function DashboardPage() {
     .sort((a, b) => b.count - a.count);
 
   const hour = currentHour();
-  const greet = hour < 11 ? "Guten Morgen" : hour < 18 ? "Hallo" : "Guten Abend";
+  const greet = hour < 11 ? m.greeting.morning : hour < 18 ? m.greeting.day : m.greeting.evening;
 
   if (!s.total && !snap.persons.length)
     return (
       <>
-        <PageHeader title={greet} description="Willkommen im Family Account Manager." />
+        <PageHeader title={greet} description={m.welcome} />
         <EmptyState
           icon={Sparkles}
-          title="Noch keine Daten"
-          description="Lege zuerst die Familienmitglieder an und erfasse dann ihre Accounts. Kategorien sind bereits vorbereitet."
+          title={m.empty.title}
+          description={m.empty.description}
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <Button asChild><Link href="/people?new=1"><UserPlus />Familienmitglied anlegen</Link></Button>
-              <Button asChild variant="outline"><Link href="/accounts/new"><Plus />Account erfassen</Link></Button>
+              <Button asChild><Link href="/people?new=1"><UserPlus />{m.empty.addPerson}</Link></Button>
+              <Button asChild variant="outline"><Link href="/accounts/new"><Plus />{m.empty.addAccount}</Link></Button>
             </div>
           }
         />
@@ -60,51 +65,51 @@ export default async function DashboardPage() {
     <>
       <PageHeader
         title={greet}
-        description={`${s.total} Accounts von ${s.persons} Familienmitgliedern – ${pct}% vollständig dokumentiert.`}
+        description={m.summary(s.total, s.persons, pct)}
         actions={
           <>
             <SearchButton />
-            <Button asChild><Link href="/accounts/new"><Plus />Neuer Account</Link></Button>
+            <Button asChild><Link href="/accounts/new"><Plus />{m.newAccount}</Link></Button>
           </>
         }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6">
-        <StatCard label="Accounts gesamt" value={s.total} icon={KeyRound} href="/accounts" hint={s.archived ? `+${s.archived} archiviert` : "aktiv geführt"} delay={0} />
-        <StatCard label="Familienmitglieder" value={s.persons} icon={Users} href="/people" delay={40} />
-        <StatCard label="Vollständig" value={s.complete} icon={CircleCheck} tone="success" progress={pct} hint={`${pct}% aller Accounts`} delay={80} />
-        <StatCard label="Fehlende Infos" value={s.incomplete} icon={CircleAlert} tone="warning" href="/incomplete" delay={120} />
-        <StatCard label="Login unbekannt" value={s.unknownEmail} icon={MailQuestion} tone={s.unknownEmail ? "danger" : "success"} href="/incomplete?issue=login" delay={160} />
-        <StatCard label="Passwort unbekannt" value={s.unknownPassword} icon={KeyRoundIcon} tone={s.unknownPassword ? "danger" : "success"} href="/incomplete?issue=password" delay={200} />
+        <StatCard label={m.stats.total} value={s.total} icon={KeyRound} href="/accounts" hint={s.archived ? m.stats.archived(s.archived) : m.stats.activelyManaged} delay={0} />
+        <StatCard label={m.stats.persons} value={s.persons} icon={Users} href="/people" delay={40} />
+        <StatCard label={m.stats.complete} value={s.complete} icon={CircleCheck} tone="success" progress={pct} hint={m.stats.completeHint(pct)} delay={80} />
+        <StatCard label={m.stats.missingInfo} value={s.incomplete} icon={CircleAlert} tone="warning" href="/incomplete" delay={120} />
+        <StatCard label={m.stats.loginUnknown} value={s.unknownEmail} icon={MailQuestion} tone={s.unknownEmail ? "danger" : "success"} href="/incomplete?issue=login" delay={160} />
+        <StatCard label={m.stats.passwordUnknown} value={s.unknownPassword} icon={KeyRoundIcon} tone={s.unknownPassword ? "danger" : "success"} href="/incomplete?issue=password" delay={200} />
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <div>
-              <CardTitle className="flex items-center gap-2"><History className="size-4 text-muted-foreground" />Zuletzt bearbeitet</CardTitle>
-              <CardDescription>Die neuesten Änderungen in Baserow</CardDescription>
+              <CardTitle className="flex items-center gap-2"><History className="size-4 text-muted-foreground" />{m.recent.title}</CardTitle>
+              <CardDescription>{m.recent.description}</CardDescription>
             </div>
-            <Button asChild variant="ghost" size="sm"><Link href="/accounts?sort=updated">Alle <ArrowRight /></Link></Button>
+            <Button asChild variant="ghost" size="sm"><Link href="/accounts?sort=updated">{m.all} <ArrowRight /></Link></Button>
           </CardHeader>
           <CardContent className="grid gap-0.5 pt-3">
-            {recent.length ? recent.map((a) => <AccountListItem key={a.id} a={a} />) : <p className="py-6 text-center text-sm text-muted-foreground">Noch keine Accounts.</p>}
+            {recent.length ? recent.map((a) => <AccountListItem key={a.id} a={a} />) : <p className="py-6 text-center text-sm text-muted-foreground">{m.recent.empty}</p>}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Schnellaktionen</CardTitle>
-              <CardDescription>Häufige Aufgaben</CardDescription>
+              <CardTitle>{m.quick.title}</CardTitle>
+              <CardDescription>{m.quick.description}</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="grid gap-2 pt-3">
             {[
-              { href: "/accounts/new", icon: Plus, label: "Neuen Account erstellen", sub: "Login-Daten dokumentieren" },
-              { href: "/people?new=1", icon: UserPlus, label: "Familienmitglied anlegen", sub: "Person hinzufügen" },
-              { href: "/accounts", icon: Search, label: "Account suchen", sub: "Liste mit Filtern öffnen" },
-              { href: "/incomplete", icon: ListChecks, label: "Unvollständige anzeigen", sub: `${s.incomplete} Accounts mit Lücken` },
+              { href: "/accounts/new", icon: Plus, label: m.quick.newAccount, sub: m.quick.newAccountSub },
+              { href: "/people?new=1", icon: UserPlus, label: m.quick.addPerson, sub: m.quick.addPersonSub },
+              { href: "/accounts", icon: Search, label: m.quick.search, sub: m.quick.searchSub },
+              { href: "/incomplete", icon: ListChecks, label: m.quick.incomplete, sub: m.quick.incompleteSub(s.incomplete) },
             ].map((q) => (
               <Link key={q.href} href={q.href} className="group flex items-center gap-3 rounded-lg border bg-background/40 p-3 transition hover:border-primary/30 hover:bg-accent/50">
                 <span className="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary"><q.icon className="size-4" /></span>
@@ -121,16 +126,16 @@ export default async function DashboardPage() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <div>
-              <CardTitle className="flex items-center gap-2"><CircleAlert className="size-4 text-warning" />Unvollständige Accounts</CardTitle>
-              <CardDescription>Accounts mit den meisten Lücken zuerst</CardDescription>
+              <CardTitle className="flex items-center gap-2"><CircleAlert className="size-4 text-warning" />{m.incomplete.title}</CardTitle>
+              <CardDescription>{m.incomplete.description}</CardDescription>
             </div>
-            <Button asChild variant="ghost" size="sm"><Link href="/incomplete">Alle <ArrowRight /></Link></Button>
+            <Button asChild variant="ghost" size="sm"><Link href="/incomplete">{m.all} <ArrowRight /></Link></Button>
           </CardHeader>
           <CardContent className="grid gap-0.5 pt-3">
             {incomplete.length ? (
               incomplete.map((a) => <AccountListItem key={a.id} a={a} showIssues />)
             ) : (
-              <p className="flex items-center justify-center gap-2 py-6 text-sm text-success"><CircleCheck className="size-4" />Alles vollständig dokumentiert.</p>
+              <p className="flex items-center justify-center gap-2 py-6 text-sm text-success"><CircleCheck className="size-4" />{m.incomplete.allComplete}</p>
             )}
           </CardContent>
         </Card>
@@ -138,8 +143,8 @@ export default async function DashboardPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Familie</CardTitle>
-              <CardDescription>Accounts pro Person</CardDescription>
+              <CardTitle>{m.family.title}</CardTitle>
+              <CardDescription>{m.family.description}</CardDescription>
             </div>
             <Button asChild variant="ghost" size="sm"><Link href="/people"><ArrowRight /></Link></Button>
           </CardHeader>
@@ -148,20 +153,20 @@ export default async function DashboardPage() {
               <Link key={p.id} href={`/people/${p.id}`} className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition hover:bg-accent/60">
                 <EntityAvatar name={p.name} src={mediaUrl(p.avatar?.name)} size="sm" />
                 <span className="flex-1 truncate text-sm font-medium">{p.name}</span>
-                {p.incomplete ? <span className="text-xs text-warning">{p.incomplete} offen</span> : null}
+                {p.incomplete ? <span className="text-xs text-warning">{m.family.open(p.incomplete)}</span> : null}
                 <span className="tabular w-8 text-right text-sm text-muted-foreground">{p.count}</span>
               </Link>
-            )) : <p className="py-4 text-center text-sm text-muted-foreground">Noch keine Personen.</p>}
+            )) : <p className="py-4 text-center text-sm text-muted-foreground">{m.family.empty}</p>}
           </CardContent>
         </Card>
 
         <Card className="lg:col-span-3">
           <CardHeader>
             <div>
-              <CardTitle>Kategorien</CardTitle>
-              <CardDescription>Verteilung der aktiven Accounts</CardDescription>
+              <CardTitle>{m.categories.title}</CardTitle>
+              <CardDescription>{m.categories.description}</CardDescription>
             </div>
-            <Button asChild variant="ghost" size="sm"><Link href="/categories">Verwalten <ArrowRight /></Link></Button>
+            <Button asChild variant="ghost" size="sm"><Link href="/categories">{m.categories.manage} <ArrowRight /></Link></Button>
           </CardHeader>
           <CardContent className="grid gap-x-8 gap-y-2.5 pt-4 sm:grid-cols-2 lg:grid-cols-3">
             {catCounts.map((c) => (
@@ -183,7 +188,7 @@ export default async function DashboardPage() {
                 <CategoryIcon size="sm" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-baseline justify-between gap-2 text-sm">
-                    <span className="truncate text-muted-foreground group-hover:text-primary">Ohne Kategorie</span>
+                    <span className="truncate text-muted-foreground group-hover:text-primary">{m.categories.uncategorized}</span>
                     <span className="tabular text-xs text-muted-foreground">{uncategorized}</span>
                   </div>
                   <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
@@ -192,7 +197,7 @@ export default async function DashboardPage() {
                 </div>
               </Link>
             ) : null}
-            {!catCounts.length && !uncategorized ? <p className="text-sm text-muted-foreground">Noch keine Accounts kategorisiert.</p> : null}
+            {!catCounts.length && !uncategorized ? <p className="text-sm text-muted-foreground">{m.categories.empty}</p> : null}
           </CardContent>
         </Card>
       </div>

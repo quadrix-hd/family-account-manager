@@ -8,18 +8,21 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { deleteAccounts, duplicateAccount, setArchived } from "@/app/actions/accounts";
+import { useT } from "@/lib/i18n/client";
 
 export function AccountActions({ id, archived, loginUrl }: { id: number; archived: boolean; loginUrl: string }) {
   const router = useRouter();
+  const t = useT();
+  const D = t.accountDetail;
   const [pending, start] = useTransition();
   return (
     <div className="flex flex-wrap gap-2">
       {loginUrl ? (
         <Button asChild variant="outline">
-          <a href={loginUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Login öffnen</a>
+          <a href={loginUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />{D.openLogin}</a>
         </Button>
       ) : null}
-      <Button asChild><Link href={`/accounts/${id}/edit`}><Pencil />Bearbeiten</Link></Button>
+      <Button asChild><Link href={`/accounts/${id}/edit`}><Pencil />{t.common.edit}</Link></Button>
       <Button
         variant="outline"
         disabled={pending}
@@ -32,10 +35,10 @@ export function AccountActions({ id, archived, loginUrl }: { id: number; archive
           })
         }
       >
-        {archived ? <><ArchiveRestore />Wiederherstellen</> : <><Archive />Archivieren</>}
+        {archived ? <><ArchiveRestore />{D.restore}</> : <><Archive />{D.archive}</>}
       </Button>
       <DropdownMenu>
-        <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label="Weitere Aktionen"><MoreHorizontal /></Button></DropdownMenuTrigger>
+        <DropdownMenuTrigger asChild><Button variant="outline" size="icon" aria-label={D.moreActions}><MoreHorizontal /></Button></DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem
             onSelect={() =>
@@ -48,14 +51,14 @@ export function AccountActions({ id, archived, loginUrl }: { id: number; archive
               })
             }
           >
-            <Copy />Duplizieren
+            <Copy />{D.duplicate}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <ConfirmDialog
-        trigger={<Button variant="outline" size="icon" className="text-destructive" aria-label="Löschen"><Trash2 /></Button>}
-        title="Account löschen?"
-        description="Der Account wird in Baserow gelöscht (dort einige Tage im Papierkorb wiederherstellbar). Aktive Freigabe-Links dazu werden widerrufen. Tipp: Archivieren behält die Daten."
+        trigger={<Button variant="outline" size="icon" className="text-destructive" aria-label={t.common.delete}><Trash2 /></Button>}
+        title={D.deleteTitle}
+        description={D.deleteDescription}
         onConfirm={() =>
           start(async () => {
             const r = await deleteAccounts([id]);

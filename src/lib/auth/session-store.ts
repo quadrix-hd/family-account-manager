@@ -1,9 +1,9 @@
 import "server-only";
 
 /**
- * Serverseitige Liste aktiver Sitzungen. Ein Session-Cookie ist nur gültig, wenn seine ID hier
- * eingetragen ist → Abmelden widerruft die Sitzung wirklich, auch wenn das Cookie kopiert wurde.
- * Bewusst im Speicher: Ein Container-Neustart meldet alle Sitzungen ab (sicherer Default).
+ * Server-side list of active sessions. A session cookie is only valid if its ID is registered
+ * here → logging out really revokes the session, even if the cookie was copied.
+ * Deliberately in memory: a container restart logs out all sessions (secure default).
  */
 export type SessionInfo = { jti: string; createdAt: number; expiresAt: number; ip: string; userAgent: string };
 

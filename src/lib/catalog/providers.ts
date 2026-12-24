@@ -14,7 +14,7 @@ const e = (name: string, domains: string[], category: string, loginUrl?: string)
 });
 
 export const PROVIDER_CATALOG: CatalogEntry[] = [
-  // E-Mail
+  // Email
   e("Google / Gmail", ["google.com", "gmail.com", "accounts.google.com", "google.de"], "E-Mail", "https://accounts.google.com"),
   e("GMX", ["gmx.net", "gmx.de"], "E-Mail", "https://www.gmx.net"),
   e("WEB.DE", ["web.de"], "E-Mail", "https://web.de"),
@@ -58,7 +58,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("DPD", ["dpd.de", "dpd.com"], "Sonstiges"),
   e("Deutsche Post", ["deutschepost.de"], "Sonstiges"),
   e("ADAC", ["adac.de"], "Versicherungen"),
-  // Streaming / Medien
+  // Streaming / media
   e("Netflix", ["netflix.com"], "Streaming", "https://www.netflix.com/login"),
   e("Disney+", ["disneyplus.com"], "Streaming"),
   e("Amazon Prime Video", ["primevideo.com"], "Streaming"),
@@ -76,7 +76,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Waipu.tv", ["waipu.tv"], "Streaming"),
   e("Zattoo", ["zattoo.com"], "Streaming"),
   e("Rundfunkbeitrag", ["rundfunkbeitrag.de"], "Behörden"),
-  // Banken / Finanzen
+  // Banking / finance
   e("Sparkasse", ["sparkasse.de"], "Banken"),
   e("Volksbank / Raiffeisenbank", ["vr.de", "volksbank.de"], "Banken"),
   e("ING", ["ing.de"], "Banken", "https://banking.ing.de"),
@@ -99,7 +99,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Schufa", ["meineschufa.de", "schufa.de"], "Banken"),
   e("Check24", ["check24.de"], "Sonstiges"),
   e("Verivox", ["verivox.de"], "Sonstiges"),
-  // Versicherungen / Gesundheit
+  // Insurance / health
   e("AOK", ["aok.de"], "Versicherungen"),
   e("Techniker Krankenkasse", ["tk.de"], "Versicherungen"),
   e("Barmer", ["barmer.de"], "Versicherungen"),
@@ -118,7 +118,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Signal Iduna", ["signal-iduna.de"], "Versicherungen"),
   e("Debeka", ["debeka.de"], "Versicherungen"),
   e("Doctolib", ["doctolib.de"], "Sonstiges"),
-  // Behörden
+  // Government
   e("ELSTER", ["elster.de"], "Behörden", "https://www.elster.de/eportal/login"),
   e("Deutsche Rentenversicherung", ["deutsche-rentenversicherung.de"], "Behörden"),
   e("Bundesagentur für Arbeit", ["arbeitsagentur.de"], "Behörden"),
@@ -126,7 +126,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Familienkasse", ["familienkasse.de"], "Behörden"),
   e("Kraftfahrt-Bundesamt", ["kba.de"], "Behörden"),
   e("service-bw", ["service-bw.de"], "Behörden"),
-  // Mobilfunk / Internet / Energie
+  // Mobile / internet / energy
   e("Telekom", ["telekom.de"], "Mobilfunk", "https://www.telekom.de/kundencenter"),
   e("Vodafone", ["vodafone.de"], "Mobilfunk", "https://www.vodafone.de/meinvodafone"),
   e("O2 / Telefónica", ["o2online.de"], "Mobilfunk"),
@@ -156,7 +156,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Tapo / TP-Link", ["tp-link.com", "tapo.com"], "Smart Home"),
   e("Shelly", ["shelly.cloud"], "Smart Home"),
   e("Home Connect", ["home-connect.com"], "Smart Home"),
-  // Social Media / Messenger
+  // Social media / messengers
   e("Facebook", ["facebook.com"], "Social Media", "https://www.facebook.com/login"),
   e("Instagram", ["instagram.com"], "Social Media"),
   e("WhatsApp", ["whatsapp.com"], "Social Media"),
@@ -187,7 +187,7 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Twitch", ["twitch.tv"], "Gaming"),
   e("Minecraft", ["minecraft.net"], "Gaming"),
   e("Roblox", ["roblox.com"], "Gaming"),
-  // Sonstiges / Cloud
+  // Other / cloud
   e("Dropbox", ["dropbox.com"], "Sonstiges"),
   e("GitHub", ["github.com"], "Sonstiges", "https://github.com/login"),
   e("Adobe", ["adobe.com"], "Sonstiges"),
@@ -208,10 +208,10 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
   e("Wero / paydirekt", ["wero-wallet.eu", "giropay.de"], "Banken"),
 ];
 
-/** Mehrteilige Endungen, bei denen die registrierbare Domain drei Labels hat */
+/** Multi-part suffixes where the registrable domain has three labels */
 const MULTI_TLD = new Set(["co.uk", "com.au", "co.at", "or.at", "gv.at", "com.tr", "co.jp", "com.br"]);
 
-/** IPs, localhost und interne Namen (.lan, .local, fritz.box …) → kein „registrierbarer“ Teil */
+/** IPs, localhost and internal names (.lan, .local, fritz.box …) → no "registrable" part */
 export function isPrivateHost(host: string): boolean {
   const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/:\d+$/, "");
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(":")) return true;
@@ -231,13 +231,13 @@ export function registrableDomain(host: string): string {
 const byDomain = new Map<string, CatalogEntry>();
 for (const c of PROVIDER_CATALOG) for (const d of c.domains) byDomain.set(d, c);
 
-/** Findet einen Katalogeintrag zur URL/Domain (exakter Host zuerst, dann registrierbare Domain). */
+/** Finds a catalog entry for a URL/domain (exact host first, then registrable domain). */
 export function findCatalogByHost(host: string): CatalogEntry | undefined {
   const h = host.toLowerCase().replace(/^www\./, "");
   if (byDomain.has(h)) return byDomain.get(h);
   const reg = registrableDomain(h);
   if (byDomain.has(reg)) return byDomain.get(reg);
-  // Sparkassen/Volksbanken haben regionale Domains (sparkasse-xyz.de, vb-xyz.de)
+  // Sparkassen/Volksbanken have regional domains (sparkasse-xyz.de, vb-xyz.de)
   if (/^sparkasse[-.]/.test(reg) || reg.includes("sparkasse")) return byDomain.get("sparkasse.de");
   if (/^(volksbank|vr|vb|raiba|rb)[-.]/.test(reg) || /volksbank|raiffeisen/.test(reg)) return byDomain.get("vr.de");
   return undefined;
@@ -248,7 +248,7 @@ export function findCatalogByName(name: string): CatalogEntry | undefined {
   return PROVIDER_CATALOG.find((c) => c.name.toLowerCase() === n || c.name.toLowerCase().split(" / ")[0] === n);
 }
 
-/** Schöner Anbietername aus einer unbekannten Domain: "mein-shop.de" → "Mein-Shop" */
+/** Nice provider name from an unknown domain: "mein-shop.de" → "Mein-Shop" */
 export function nameFromDomain(host: string): string {
   const label = registrableDomain(host).split(".")[0];
   return label.charAt(0).toUpperCase() + label.slice(1);

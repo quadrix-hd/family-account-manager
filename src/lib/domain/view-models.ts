@@ -4,7 +4,7 @@ import { appConfig } from "@/lib/env";
 import { accountIssues, completenessScore, effectiveLoginUrl } from "./completeness";
 import type { Account, IssueKey, Provider, Snapshot } from "@/lib/types";
 
-/** Account angereichert um abgeleitete Infos – wird an Client-Komponenten übergeben. */
+/** Account enriched with derived info – passed to client components. */
 export type AccountRow = Omit<Account, "secret"> & {
   issues: IssueKey[];
   score: number;
@@ -27,7 +27,7 @@ export function enrich(snap: Snapshot): AccountRow[] {
   return snap.accounts.map((a) => {
     const issues = accountIssues(a, providers, disabled);
     const cat = a.category ? cats.get(a.category.id) : undefined;
-    // Chiffretext nicht an Listen/Client weiterreichen – nur hasSecret
+    // Do not pass the ciphertext on to lists/client – only hasSecret
     const { secret: _secret, ...rest } = a;
     void _secret;
     return {
@@ -66,7 +66,7 @@ export function sortByUpdated(rows: AccountRow[]) {
   return [...rows].sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
 }
 
-/** Schlanke Optionen für Selects/Filter im Client */
+/** Lean options for selects/filters in the client */
 export function lookupOptions(snap: Snapshot) {
   return {
     persons: snap.persons.map((p) => ({ id: p.id, name: p.name, avatar: mediaUrl(p.avatar?.name) })),

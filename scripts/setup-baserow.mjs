@@ -1,27 +1,32 @@
 #!/usr/bin/env node
 /**
- * Family Account Manager – Baserow Schema Setup
+ * Family Account Manager – Baserow schema setup
  *
- * Legt idempotent an (bzw. ergänzt fehlende Teile):
- *   Workspace → Datenbank → Tabellen → Felder → Relationen → Select-Optionen
- *   → Standard-Kategorien → Datenbank-Token (nur auf diese Datenbank beschränkt)
+ * Idempotently creates (or completes missing parts of):
+ *   workspace → database → tables → fields → relations → select options
+ *   → default categories → database token (restricted to this database only)
  *
- * Mehrfach ausführbar: existierende Tabellen/Felder werden erkannt und nicht doppelt angelegt.
+ * Safe to run repeatedly: existing tables/fields are detected and never created twice.
+ * Tables and fields are recognised by their German AND English names, so re-running with a
+ * different --lang never duplicates anything – the names of an existing install always win.
  *
- * Benötigt (ENV oder Flags):
- *   BASEROW_URL            z. B. http://baserow  bzw. https://baserow.example.com
- *   BASEROW_ADMIN_EMAIL    E-Mail deines Baserow-Users
- *   BASEROW_ADMIN_PASSWORD Passwort deines Baserow-Users (nur für diesen Lauf, wird nicht gespeichert)
+ * Required (env or flags):
+ *   BASEROW_URL            e.g. http://baserow or https://baserow.example.com
+ *   BASEROW_ADMIN_EMAIL    email of your Baserow user
+ *   BASEROW_ADMIN_PASSWORD password of your Baserow user (used for this run only, never stored)
  *
  * Optional:
- *   --workspace "Familie"     Workspace-Name (Default: erster vorhandener, sonst "Familie")
- *   --database  "..."         Datenbankname (Default aus schema/baserow-schema.json)
- *   --no-seed                 Keine Standard-Kategorien anlegen
- *   --no-token                Keinen Datenbank-Token erzeugen
- *   --write-env <pfad>        BASEROW_* Variablen direkt in eine .env-Datei schreiben/aktualisieren
- *   --dry-run                 Nur prüfen und anzeigen, nichts ändern
+ *   --lang de|en              language of table/field names, select options and default categories
+ *                             (env BASEROW_SCHEMA_LANG, default: de). Ignored for an existing install,
+ *                             which keeps its language.
+ *   --workspace "Family"      workspace name (default: first existing one, otherwise "Family")
+ *   --database  "..."         database name (default from schema/baserow-schema.json)
+ *   --no-seed                 do not create the default categories
+ *   --no-token                do not create a database token
+ *   --write-env <path>        write/update the BASEROW_* variables directly in a .env file
+ *   --dry-run                 only check and report, change nothing
  *
- * Läuft ohne npm-Abhängigkeiten (Node >= 20).
+ * No npm dependencies required (Node >= 20).
  */
 import { readFile, writeFile, access } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -45,6 +50,30 @@ if (flag("help") || flag("h")) {
 }
 
 const DRY = flag("dry-run");
+const REQUESTED_LANG = (opt("lang") || process.env.BASEROW_SCHEMA_LANG || "de").trim().toLowerCase();
+if (!["de", "en"].includes(REQUESTED_LANG)) {
+  console.error(`Invalid language "${REQUESTED_LANG}" – use --lang de or --lang en.`);
+  process.exit(1);
+}
+// Effective language: the requested one for a new install, the detected one for an existing install.
+let LANG = REQUESTED_LANG;
+const other = () => (LANG === "en" ? "de" : "en");
+/** Name of a schema object (table, field, related field, category) in a given language. */
+const nameIn = (x, lang) => (lang === "en" ? x.name_en ?? x.name : x.name);
+/** Name in the effective language (used when creating things). */
+const nm = (x) => nameIn(x, LANG);
+/** All accepted spellings – effective language first. */
+const names = (x) => [...new Set([nameIn(x, LANG), nameIn(x, other())])];
+const optValue = (o) => (LANG === "en" ? o.value_en ?? o.value : o.value);
+const optValues = (o) => [o.value, o.value_en].filter(Boolean);
+/** Finds the first item whose name matches one of the accepted spellings (in order of preference). */
+const findByNames = (list, x, pred = () => true) => {
+  for (const n of names(x)) {
+    const hit = list.find((i) => i.name === n && pred(i));
+    if (hit) return hit;
+  }
+  return undefined;
+};
 const c = {
   dim: (s) => `\x1b[2m${s}\x1b[0m`,
   green: (s) => `\x1b[32m${s}\x1b[0m`,
@@ -65,7 +94,7 @@ async function ask(question, { hidden = false } = {}) {
   if (!process.stdin.isTTY) return "";
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   if (hidden) {
-    // Eingabe nicht ausgeben
+    // Do not echo the input
     rl._writeToOutput = function (str) {
       if (str.includes(question)) rl.output.write(str);
     };
@@ -79,11 +108,11 @@ async function ask(question, { hidden = false } = {}) {
 let BASEROW_URL = (opt("url") || process.env.BASEROW_URL || "").replace(/\/+$/, "");
 let EMAIL = opt("email") || process.env.BASEROW_ADMIN_EMAIL || "";
 let PASSWORD = process.env.BASEROW_ADMIN_PASSWORD || "";
-if (!BASEROW_URL) BASEROW_URL = (await ask("Baserow-URL (z. B. http://localhost:8080): ")).replace(/\/+$/, "");
-if (!EMAIL) EMAIL = await ask("Baserow Admin-E-Mail: ");
-if (!PASSWORD) PASSWORD = await ask("Baserow Passwort: ", { hidden: true });
+if (!BASEROW_URL) BASEROW_URL = (await ask("Baserow URL (e.g. http://localhost:8080): ")).replace(/\/+$/, "");
+if (!EMAIL) EMAIL = await ask("Baserow admin email: ");
+if (!PASSWORD) PASSWORD = await ask("Baserow password: ", { hidden: true });
 if (!BASEROW_URL || !EMAIL || !PASSWORD) {
-  log.err("BASEROW_URL, BASEROW_ADMIN_EMAIL und BASEROW_ADMIN_PASSWORD werden benötigt (ENV oder interaktiv).");
+  log.err("BASEROW_URL, BASEROW_ADMIN_EMAIL and BASEROW_ADMIN_PASSWORD are required (env or interactive).");
   process.exit(1);
 }
 
@@ -91,7 +120,7 @@ if (!BASEROW_URL || !EMAIL || !PASSWORD) {
 let JWT = "";
 class ApiError extends Error {
   constructor(status, body, pathName) {
-    super(`HTTP ${status} bei ${pathName}: ${typeof body === "string" ? body.slice(0, 300) : JSON.stringify(body)}`);
+    super(`HTTP ${status} at ${pathName}: ${typeof body === "string" ? body.slice(0, 300) : JSON.stringify(body)}`);
     this.status = status;
     this.body = body;
   }
@@ -118,19 +147,19 @@ async function api(method, pathName, body) {
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ------------------------------------------------------------ Schritte ----
+// --------------------------------------------------------------- Steps ----
 async function authenticate() {
-  log.step(`Anmelden an ${BASEROW_URL}`);
+  log.step(`Signing in to ${BASEROW_URL}`);
   try {
-    // Neuere Versionen erwarten "email", ältere "username" – beides mitschicken.
+    // Newer versions expect "email", older ones "username" – send both.
     const res = await api("POST", "/user/token-auth/", { email: EMAIL, username: EMAIL, password: PASSWORD });
     JWT = res.access_token || res.token;
-    if (!JWT) throw new Error("Kein Token in der Antwort");
-    log.ok(`Angemeldet als ${res.user?.first_name || EMAIL}`);
+    if (!JWT) throw new Error("No token in the response");
+    log.ok(`Signed in as ${res.user?.first_name || EMAIL}`);
   } catch (e) {
-    log.err(`Login fehlgeschlagen: ${e.message}`);
+    log.err(`Login failed: ${e.message}`);
     if (e.cause?.code === "ECONNREFUSED" || /fetch failed/.test(e.message))
-      log.err("Baserow nicht erreichbar – stimmt BASEROW_URL und läuft der Container?");
+      log.err("Baserow is not reachable – is BASEROW_URL correct and is the container running?");
     process.exit(1);
   }
 }
@@ -141,26 +170,29 @@ async function ensureWorkspace() {
   const workspaces = await api("GET", "/workspaces/");
   let ws = wanted ? workspaces.find((w) => w.name === wanted) : workspaces[0];
   if (ws) {
-    log.ok(`Verwende Workspace "${ws.name}" (ID ${ws.id})`);
+    log.ok(`Using workspace "${ws.name}" (ID ${ws.id})`);
     return ws;
   }
-  const name = wanted || "Familie";
-  log.add(`Lege Workspace "${name}" an`);
+  const name = wanted || (LANG === "en" ? "Family" : "Familie");
+  log.add(`Creating workspace "${name}"`);
   if (DRY) return { id: -1, name };
   ws = await api("POST", "/workspaces/", { name });
   return ws;
 }
 
 async function ensureDatabase(ws) {
-  log.step("Datenbank");
-  const name = opt("database") || schema.database;
+  log.step("Database");
+  const wanted = opt("database");
+  const candidates = wanted ? [wanted] : [...new Set(LANG === "en" ? [schema.database_en, schema.database] : [schema.database, schema.database_en])].filter(Boolean);
   const apps = ws.id > 0 ? await api("GET", `/applications/workspace/${ws.id}/`) : [];
-  let db = apps.find((a) => a.type === "database" && a.name === name);
+  let db;
+  for (const n of candidates) if (!db) db = apps.find((a) => a.type === "database" && a.name === n);
   if (db) {
-    log.ok(`Datenbank "${name}" existiert (ID ${db.id})`);
+    log.ok(`Database "${db.name}" exists (ID ${db.id})`);
     return db;
   }
-  log.add(`Lege Datenbank "${name}" an`);
+  const name = candidates[0];
+  log.add(`Creating database "${name}"`);
   if (DRY) return { id: -1, name, tables: [] };
   db = await api("POST", `/applications/workspace/${ws.id}/`, { name, type: "database" });
   db.tables = db.tables || [];
@@ -172,30 +204,68 @@ async function createTable(dbId, tableName, primaryName) {
   try {
     return await api("POST", `/database/tables/database/${dbId}/`, payload);
   } catch (e) {
-    // Neuere Versionen: nur noch asynchron
+    // Newer versions: asynchronous only
     if (![400, 404, 405].includes(e.status)) throw e;
     const job = await api("POST", `/database/tables/database/${dbId}/async/`, payload);
     for (let i = 0; i < 120; i++) {
       await sleep(1000);
       const state = await api("GET", `/jobs/${job.id}/`);
       if (state.state === "finished") return state.table;
-      if (state.state === "failed") throw new Error(`Tabellen-Job fehlgeschlagen: ${state.human_readable_error || ""}`);
+      if (state.state === "failed") throw new Error(`Table job failed: ${state.human_readable_error || ""}`);
     }
-    throw new Error("Timeout beim Anlegen der Tabelle");
+    throw new Error("Timeout while creating the table");
   }
 }
 
+/**
+ * Detects the language of an existing install by counting names that only exist in one language
+ * (tables first, then fields of the existing tables). Returns null for a new/empty install.
+ */
+async function detectLang(db) {
+  const score = { de: 0, en: 0 };
+  const count = (list, x) => {
+    const de = nameIn(x, "de"), en = nameIn(x, "en");
+    if (de === en) return;
+    if (list.some((i) => i.name === de)) score.de++;
+    if (list.some((i) => i.name === en)) score.en++;
+  };
+  const existingTables = db.tables || [];
+  for (const key of schema.tableOrder) count(existingTables, schema.tables[key]);
+  if (score.de === score.en) {
+    // Table names are ambiguous (e.g. only "Accounts"/"System" exist) → look at the fields.
+    for (const key of schema.tableOrder) {
+      const def = schema.tables[key];
+      const t = existingTables.find((x) => x.name === def.name || x.name === def.name_en);
+      if (!t || t.id < 0) continue;
+      const fields = await api("GET", `/database/fields/table/${t.id}/`);
+      count(fields, def.primary);
+      for (const f of def.fields) count(fields, f);
+    }
+  }
+  if (score.de === score.en) return null;
+  return score.de > score.en ? "de" : "en";
+}
+
 async function ensureTables(db) {
-  log.step("Tabellen");
+  log.step("Tables");
+  const detected = (db.tables || []).length ? await detectLang(db) : null;
+  if (detected) {
+    log.ok(`Existing install uses ${detected === "en" ? "English" : "German"} names (BASEROW_SCHEMA_LANG=${detected})`);
+    if (detected !== REQUESTED_LANG)
+      log.warn(`Requested --lang ${REQUESTED_LANG}, but existing names win – missing parts are added in "${detected}".`);
+    LANG = detected;
+  } else {
+    log.ok(`Schema language: ${LANG === "en" ? "English" : "German"} (BASEROW_SCHEMA_LANG=${LANG})`);
+  }
   const tables = {};
   for (const key of schema.tableOrder) {
     const def = schema.tables[key];
-    let t = (db.tables || []).find((x) => x.name === def.name);
+    let t = findByNames(db.tables || [], def);
     if (t) {
-      log.ok(`Tabelle "${def.name}" existiert (ID ${t.id})`);
+      log.ok(`Table "${t.name}" exists (ID ${t.id})`);
     } else {
-      log.add(`Lege Tabelle "${def.name}" an`);
-      t = DRY ? { id: -1, name: def.name } : await createTable(db.id, def.name, def.primary.name);
+      log.add(`Creating table "${nm(def)}"`);
+      t = DRY ? { id: -1, name: nm(def) } : await createTable(db.id, nm(def), nm(def.primary));
     }
     tables[key] = t;
   }
@@ -203,10 +273,10 @@ async function ensureTables(db) {
 }
 
 function fieldPayload(def, tables) {
-  const p = { name: def.name, type: def.type };
+  const p = { name: nm(def), type: def.type };
   switch (def.type) {
     case "single_select":
-      p.select_options = def.options.map((o) => ({ value: o.value, color: o.color }));
+      p.select_options = def.options.map((o) => ({ value: optValue(o), color: o.color }));
       break;
     case "created_on":
     case "last_modified":
@@ -228,9 +298,9 @@ function fieldPayload(def, tables) {
 }
 
 async function ensureFields(tables) {
-  log.step("Felder & Relationen");
+  log.step("Fields & relations");
   if (DRY && Object.values(tables).some((t) => t.id < 0)) {
-    log.warn("Dry-run: Tabellen existieren noch nicht – Feldprüfung übersprungen.");
+    log.warn("Dry run: tables do not exist yet – field check skipped.");
     return;
   }
   const fieldCache = {};
@@ -240,44 +310,47 @@ async function ensureFields(tables) {
 
   for (const key of schema.tableOrder) {
     const def = schema.tables[key];
-    console.log(c.dim(`  ── ${def.name}`));
+    console.log(c.dim(`  ── ${tables[key].name || nm(def)}`));
     let fields = fieldCache[key];
 
-    // Primärfeld korrekt benennen (z. B. Baserow-Default "Name" → "Account-Name")
+    // Name the primary field correctly (e.g. Baserow default "Name" → "Account name")
     const primary = fields.find((f) => f.primary);
-    if (primary && primary.name !== def.primary.name) {
-      if (fields.some((f) => f.name === def.primary.name && !f.primary)) {
-        log.warn(`Primärfeld heißt "${primary.name}", "${def.primary.name}" existiert aber als normales Feld – bitte manuell prüfen.`);
+    const wantedPrimary = nm(def.primary);
+    if (primary && !names(def.primary).includes(primary.name)) {
+      if (fields.some((f) => f.name === wantedPrimary && !f.primary)) {
+        log.warn(`Primary field is called "${primary.name}", but "${wantedPrimary}" exists as a regular field – please check manually.`);
       } else {
-        log.add(`Primärfeld "${primary.name}" → "${def.primary.name}"`);
-        if (!DRY) await api("PATCH", `/database/fields/${primary.id}/`, { name: def.primary.name });
+        log.add(`Primary field "${primary.name}" → "${wantedPrimary}"`);
+        if (!DRY) await api("PATCH", `/database/fields/${primary.id}/`, { name: wantedPrimary });
       }
     } else if (primary) {
-      log.ok(`Primärfeld "${def.primary.name}"`);
+      log.ok(`Primary field "${primary.name}"`);
     }
 
     for (const fdef of def.fields) {
-      const existing = fields.find((f) => f.name === fdef.name);
+      // Prefer a field of the expected type if both spellings exist (e.g. "Anbieter" link vs. reverse field).
+      const existing = findByNames(fields, fdef, (f) => f.type === fdef.type && !f.primary) || findByNames(fields, fdef, (f) => !f.primary);
       if (existing) {
         if (existing.type !== fdef.type) {
-          log.warn(`"${fdef.name}" existiert mit Typ "${existing.type}" (erwartet "${fdef.type}") – nicht verändert.`);
+          log.warn(`"${existing.name}" exists with type "${existing.type}" (expected "${fdef.type}") – left unchanged.`);
           continue;
         }
         if (fdef.type === "single_select") {
+          // An option counts as present if it exists in either language.
           const have = new Set((existing.select_options || []).map((o) => o.value));
-          const missing = fdef.options.filter((o) => !have.has(o.value));
+          const missing = fdef.options.filter((o) => !optValues(o).some((v) => have.has(v)));
           if (missing.length) {
-            log.add(`"${fdef.name}": Optionen ergänzen (${missing.map((m) => m.value).join(", ")})`);
+            log.add(`"${existing.name}": adding options (${missing.map(optValue).join(", ")})`);
             if (!DRY)
               await api("PATCH", `/database/fields/${existing.id}/`, {
-                select_options: [...existing.select_options, ...missing.map((o) => ({ value: o.value, color: o.color }))],
+                select_options: [...existing.select_options, ...missing.map((o) => ({ value: optValue(o), color: o.color }))],
               });
-          } else log.ok(`"${fdef.name}"`);
-        } else log.ok(`"${fdef.name}"`);
+          } else log.ok(`"${existing.name}"`);
+        } else log.ok(`"${existing.name}"`);
         continue;
       }
 
-      log.add(`Feld "${fdef.name}" (${fdef.type}${fdef.target ? " → " + schema.tables[fdef.target].name : ""})`);
+      log.add(`Field "${nm(fdef)}" (${fdef.type}${fdef.target ? " → " + (tables[fdef.target].name || nm(schema.tables[fdef.target])) : ""})`);
       if (DRY) continue;
 
       let created;
@@ -286,34 +359,35 @@ async function ensureFields(tables) {
         created = await api("POST", `/database/fields/table/${tables[key].id}/`, payload);
       } catch (e) {
         if (fdef.type === "link_row" && "link_row_multiple_relationships" in payload && e.status === 400) {
-          // Ältere Baserow-Version kennt die Option nicht → ohne erneut versuchen
+          // Older Baserow version does not know this option → retry without it
           delete payload.link_row_multiple_relationships;
           created = await api("POST", `/database/fields/table/${tables[key].id}/`, payload);
         } else if (e.status === 400 && ["number", "date", "created_on", "last_modified"].includes(fdef.type)) {
-          // Unbekannte Formatoption in dieser Baserow-Version → mit Standardwerten anlegen
-          log.warn(`"${fdef.name}": Formatoptionen abgelehnt, lege mit Standardwerten an.`);
+          // Unknown format option in this Baserow version → create with default values
+          log.warn(`"${nm(fdef)}": format options rejected, creating with default values.`);
           created = await api("POST", `/database/fields/table/${tables[key].id}/`, {
             name: payload.name,
             type: payload.type,
             ...(fdef.type === "date" ? { date_include_time: true } : {}),
           });
         } else if (fdef.optional) {
-          log.warn(`Optionales Feld "${fdef.name}" konnte nicht angelegt werden (${e.status}) – App nutzt stattdessen die Zeilen-ID.`);
+          log.warn(`Optional field "${nm(fdef)}" could not be created (${e.status}) – the app uses the row ID instead.`);
           continue;
         } else throw e;
       }
 
-      // Gegenfeld in der Zieltabelle sinnvoll benennen
+      // Give the reverse field in the target table a meaningful name
       if (fdef.type === "link_row" && created.link_row_related_field_id && fdef.related) {
         const targetFields = await loadFields(fdef.target);
         const related = targetFields.find((f) => f.id === created.link_row_related_field_id);
-        const wantedName = fdef.related.name;
+        const wantedName = nm(fdef.related);
+        const targetName = tables[fdef.target].name || nm(schema.tables[fdef.target]);
         if (related && related.name !== wantedName) {
           if (targetFields.some((f) => f.name === wantedName)) {
-            log.warn(`Gegenfeld in "${schema.tables[fdef.target].name}" kann nicht "${wantedName}" heißen (Name belegt) – heißt "${related.name}".`);
+            log.warn(`Reverse field in "${targetName}" cannot be named "${wantedName}" (name taken) – it is called "${related.name}".`);
           } else {
             await api("PATCH", `/database/fields/${related.id}/`, { name: wantedName });
-            log.add(`Gegenfeld "${schema.tables[fdef.target].name}.${wantedName}"`);
+            log.add(`Reverse field "${targetName}.${wantedName}"`);
           }
         }
         await loadFields(fdef.target);
@@ -322,36 +396,42 @@ async function ensureFields(tables) {
     }
   }
 
-  // Überflüssige Default-Felder aus manuell erzeugten Tabellen melden (nicht löschen!)
+  // Report superfluous default fields from manually created tables (never delete them!)
   for (const key of schema.tableOrder) {
     const def = schema.tables[key];
-    const known = new Set([def.primary.name, ...def.fields.map((f) => f.name)]);
-    for (const other of schema.tableOrder)
-      for (const f of schema.tables[other].fields)
-        if (f.type === "link_row" && f.target === key && f.related) known.add(f.related.name);
+    const known = new Set([...names(def.primary), ...def.fields.flatMap(names)]);
+    for (const otherKey of schema.tableOrder)
+      for (const f of schema.tables[otherKey].fields)
+        if (f.type === "link_row" && f.target === key && f.related) names(f.related).forEach((n) => known.add(n));
     const extra = fieldCache[key].filter((f) => !known.has(f.name) && !f.primary).map((f) => f.name);
-    if (extra.length) log.warn(`"${def.name}" enthält zusätzliche Felder (${extra.join(", ")}) – stören nicht, werden ignoriert.`);
+    if (extra.length) log.warn(`"${tables[key].name || nm(def)}" contains additional fields (${extra.join(", ")}) – harmless, they are ignored.`);
   }
 }
 
 async function seedCategories(tables) {
   if (flag("no-seed")) return;
-  log.step("Standard-Kategorien");
-  if (tables.categories.id < 0) return log.warn("Dry-run – übersprungen.");
+  log.step("Default categories");
+  if (tables.categories.id < 0) return log.warn("Dry run – skipped.");
   const res = await api("GET", `/database/rows/table/${tables.categories.id}/?user_field_names=true&size=200`);
-  const existing = new Set(res.results.map((r) => r[schema.tables.categories.primary.name]).filter(Boolean));
-  const fieldName = (k) => schema.tables.categories.fields.find((f) => f.key === k).name;
-  const missing = schema.seed.categories.filter((cat) => !existing.has(cat.name));
-  if (!missing.length) return log.ok(`Alle ${schema.seed.categories.length} Kategorien vorhanden`);
+  const catDef = schema.tables.categories;
+  // Column names as they actually exist in Baserow (either language), falling back to the effective language.
+  const fieldList = await api("GET", `/database/fields/table/${tables.categories.id}/`);
+  const col = (def) => findByNames(fieldList, def)?.name || nm(def);
+  const fieldName = (k) => col(catDef.fields.find((f) => f.key === k));
+  const primaryCol = col(catDef.primary);
+  // A category counts as present if it exists under its German or English name.
+  const existing = new Set(res.results.map((r) => String(r[primaryCol] || "").trim().toLowerCase()).filter(Boolean));
+  const missing = schema.seed.categories.filter((cat) => !names(cat).some((n) => existing.has(n.toLowerCase())));
+  if (!missing.length) return log.ok(`All ${schema.seed.categories.length} categories present`);
   if (res.results.length > 0 && missing.length === schema.seed.categories.length) {
-    return log.warn("Tabelle enthält bereits eigene Kategorien – Standardliste wird nicht eingefügt.");
+    return log.warn("Table already contains custom categories – default list is not inserted.");
   }
-  log.add(`${missing.length} Kategorien: ${missing.map((m) => m.name).join(", ")}`);
+  log.add(`${missing.length} categories: ${missing.map(nm).join(", ")}`);
   if (DRY) return;
   await api("POST", `/database/rows/table/${tables.categories.id}/batch/?user_field_names=true`, {
     items: missing.map((cat) => ({
-      [schema.tables.categories.primary.name]: cat.name,
-      [fieldName("description")]: cat.description,
+      [primaryCol]: nm(cat),
+      [fieldName("description")]: LANG === "en" ? cat.description_en ?? cat.description : cat.description,
       [fieldName("icon")]: cat.icon,
       [fieldName("color")]: cat.color,
     })),
@@ -360,19 +440,19 @@ async function seedCategories(tables) {
 
 async function ensureToken(ws, db) {
   if (flag("no-token")) return null;
-  log.step("Datenbank-Token");
-  if (DRY || ws.id < 0) return log.warn("Dry-run – kein Token erzeugt."), null;
+  log.step("Database token");
+  if (DRY || ws.id < 0) return log.warn("Dry run – no token created."), null;
   const name = `family-account-manager-${new Date().toISOString().slice(0, 10)}`;
   const token = await api("POST", "/database/tokens/", { name, workspace: ws.id });
-  // Rechte auf genau diese Datenbank beschränken
+  // Restrict permissions to exactly this database
   const scope = [["database", db.id]];
   try {
     await api("PATCH", `/database/tokens/${token.id}/`, {
       permissions: { create: scope, read: scope, update: scope, delete: scope },
     });
-    log.ok(`Token "${name}" erstellt – Rechte: create/read/update/delete nur auf "${db.name}"`);
+    log.ok(`Token "${name}" created – permissions: create/read/update/delete on "${db.name}" only`);
   } catch (e) {
-    log.warn(`Token erstellt, Rechte konnten nicht eingeschränkt werden (${e.status}). Bitte in Baserow unter Einstellungen → Datenbank-Tokens prüfen.`);
+    log.warn(`Token created, but permissions could not be restricted (${e.status}). Please check in Baserow under Settings → Database tokens.`);
   }
   return token.key;
 }
@@ -383,7 +463,7 @@ async function writeEnv(file, values) {
     await access(file);
     content = await readFile(file, "utf8");
   } catch {
-    /* neue Datei */
+    /* new file */
   }
   for (const [k, v] of Object.entries(values)) {
     if (v === undefined || v === null) continue;
@@ -392,7 +472,7 @@ async function writeEnv(file, values) {
     content = re.test(content) ? content.replace(re, line) : content + (content && !content.endsWith("\n") ? "\n" : "") + line + "\n";
   }
   await writeFile(file, content, { mode: 0o600 });
-  log.ok(`Werte in ${file} geschrieben`);
+  log.ok(`Values written to ${file}`);
 }
 
 // ---------------------------------------------------------------- Main ----
@@ -413,13 +493,14 @@ try {
     BASEROW_PROVIDERS_TABLE_ID: tables.providers.id,
     BASEROW_SHARES_TABLE_ID: tables.shares.id,
     BASEROW_SYSTEM_TABLE_ID: tables.system.id,
+    BASEROW_SCHEMA_LANG: LANG,
     ...(tokenKey ? { BASEROW_API_TOKEN: tokenKey } : {}),
   };
 
-  log.step("Fertig");
-  console.log("\n  Diese Werte gehören in die .env des Dashboards:\n");
+  log.step("Done");
+  console.log("\n  Put these values into the dashboard's .env:\n");
   for (const [k, v] of Object.entries(env)) console.log(`    ${k}=${k === "BASEROW_API_TOKEN" ? c.yellow(v) : v}`);
-  if (tokenKey) console.log(c.dim("\n  Der Token wird nur jetzt angezeigt. Behandle ihn wie ein Passwort."));
+  if (tokenKey) console.log(c.dim("\n  The token is shown only now. Treat it like a password."));
 
   const envFile = opt("write-env");
   if (envFile && !DRY) await writeEnv(envFile, env);

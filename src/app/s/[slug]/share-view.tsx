@@ -7,21 +7,25 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { CopyButton } from "@/components/copy-button";
 import { TotpCode } from "@/components/vault/totp-code";
-import { formatDate, hostname, safeHref } from "@/lib/utils";
+import { hostname, safeHref } from "@/lib/utils";
+import { formatDate } from "@/lib/i18n/format";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 type Props = { slug: string; valid: boolean; hasPassphrase: boolean; expiresAt: string | null; remaining: number | null };
 
 function Invalid({ text }: { text: string }) {
+  const t = useT();
   return (
     <div className="rounded-xl border bg-card/80 p-8 text-center shadow-xl backdrop-blur">
       <Link2Off className="mx-auto size-8 text-muted-foreground" />
-      <h1 className="mt-4 text-lg font-semibold">Link nicht verfügbar</h1>
+      <h1 className="mt-4 text-lg font-semibold">{t.publicShare.unavailableTitle}</h1>
       <p className="mt-2 text-sm text-muted-foreground">{text}</p>
     </div>
   );
 }
 
 function Row({ icon: Icon, label, value, secret, children }: { icon: React.ElementType; label: string; value?: string; secret?: boolean; children?: React.ReactNode }) {
+  const t = useT();
   const [show, setShow] = useState(!secret);
   return (
     <div className="grid gap-1 py-3">
@@ -30,7 +34,7 @@ function Row({ icon: Icon, label, value, secret, children }: { icon: React.Eleme
         <div className="flex items-center gap-1.5">
           <span className={`min-w-0 flex-1 break-all ${secret ? "font-mono text-[15px]" : "text-[15px]"}`}>{show ? value : "•".repeat(Math.min(16, value?.length ?? 8))}</span>
           {secret ? (
-            <button onClick={() => setShow((s) => !s)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={show ? "Verbergen" : "Anzeigen"}>
+            <button onClick={() => setShow((s) => !s)} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-accent" aria-label={show ? t.common.hide : t.common.show}>
               {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
             </button>
           ) : null}
@@ -42,6 +46,9 @@ function Row({ icon: Icon, label, value, secret, children }: { icon: React.Eleme
 }
 
 export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: Props) {
+  const t = useT();
+  const locale = useLocale();
+  const P = t.publicShare;
   const [fragment, setFragment] = useState<string | null>(null);
   const [cipher, setCipher] = useState<{ ciphertext: string; passSalt: string | null; remainingViews: number | null; expiresAt: string | null } | null>(null);
   const [data, setData] = useState<SharePayload | null>(null);
@@ -50,7 +57,7 @@ export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Schlüssel aus dem URL-Fragment lesen (nur im Browser vorhanden)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- read the key from the URL fragment (only available in the browser)
     setFragment(window.location.hash.slice(1) || "");
   }, []);
 
@@ -58,10 +65,10 @@ export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: 
     try {
       const d = await decryptShare(c.ciphertext, fragment!, passphrase || undefined, c.passSalt || undefined);
       setData(d);
-      // Schlüssel aus der Adresszeile entfernen
+      // Remove the key from the address bar
       window.history.replaceState(null, "", window.location.pathname);
     } catch {
-      setError(c.passSalt ? "Passphrase falsch – bitte erneut versuchen." : "Entschlüsseln fehlgeschlagen. Ist der Link vollständig kopiert?");
+      setError(c.passSalt ? P.wrongPassphrase : P.decryptFailed);
     }
   };
 
@@ -69,12 +76,12 @@ export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: 
     setBusy(true);
     setError("");
     try {
-      // Chiffretext nur EINMAL holen (zählt als Aufruf), Passphrase-Versuche danach lokal
+      // Fetch the ciphertext only ONCE (counts as a view), passphrase attempts afterwards happen locally
       let c = cipher;
       if (!c) {
         const r = await fetch("/api/share/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug }) });
-        if (r.status === 429) throw new Error("Zu viele Versuche. Bitte später erneut.");
-        if (!r.ok) throw new Error("Der Link ist abgelaufen, wurde widerrufen oder bereits verwendet.");
+        if (r.status === 429) throw new Error(P.tooManyAttempts);
+        if (!r.ok) throw new Error(P.goneShort);
         c = await r.json();
         setCipher(c);
       }
@@ -86,25 +93,25 @@ export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: 
     }
   };
 
-  if (!valid && !data) return <Invalid text="Der Link ist abgelaufen, wurde widerrufen oder bereits vollständig verwendet. Bitte frag nach einem neuen Link." />;
-  if (fragment === "") return <Invalid text="Der Link ist unvollständig – der Teil nach dem „#“ fehlt. Bitte den kompletten Link kopieren." />;
+  if (!valid && !data) return <Invalid text={P.goneLong} />;
+  if (fragment === "") return <Invalid text={P.incomplete} />;
 
   if (!data)
     return (
       <div className="rounded-xl border bg-card/80 p-6 shadow-xl backdrop-blur">
         <div className="mb-1 grid size-11 place-items-center rounded-xl bg-primary/10 text-primary"><LockKeyhole className="size-5" /></div>
-        <h1 className="mt-3 text-lg font-semibold">Jemand hat Zugangsdaten mit dir geteilt</h1>
+        <h1 className="mt-3 text-lg font-semibold">{P.heading}</h1>
         <p className="mt-1.5 text-sm text-muted-foreground">
-          {remaining === 1 ? "Dieser Link kann nur ein einziges Mal geöffnet werden – lies bzw. kopiere die Daten direkt. " : remaining ? `Noch ${remaining} Aufrufe möglich. ` : ""}
-          {expiresAt ? `Gültig bis ${formatDate(expiresAt, true)} Uhr.` : ""}
+          {remaining === 1 ? P.onceOnly : remaining ? P.remaining(remaining) : ""}
+          {expiresAt ? P.validUntil(formatDate(locale, expiresAt, true)) : ""}
         </p>
         <div className="mt-5 grid gap-3">
           {hasPassphrase ? (
-            <Input type="password" placeholder="Passphrase" value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoFocus aria-label="Passphrase" />
+            <Input type="password" placeholder={P.passphrase} value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoFocus aria-label={P.passphrase} />
           ) : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <Button onClick={reveal} disabled={busy || fragment === null || (hasPassphrase && !passphrase)} size="lg">
-            {busy ? <Loader2 className="animate-spin" /> : <Eye />}Zugangsdaten anzeigen
+            {busy ? <Loader2 className="animate-spin" /> : <Eye />}{P.reveal}
           </Button>
         </div>
       </div>
@@ -125,20 +132,20 @@ export function ShareView({ slug, valid, hasPassphrase, expiresAt, remaining }: 
       ) : null}
       <div className="mt-2 divide-y">
         {url ? (
-          <Row icon={Globe} label="Login-Seite">
+          <Row icon={Globe} label={P.loginPage}>
             <a href={url} target="_blank" rel="noopener noreferrer" className="text-[15px] text-primary hover:underline">{hostname(url)} ↗</a>
           </Row>
         ) : null}
-        {data.email ? <Row icon={AtSign} label="E-Mail" value={data.email} /> : null}
-        {data.username ? <Row icon={User} label="Benutzername" value={data.username} /> : null}
-        {data.password ? <Row icon={KeyRound} label="Passwort" value={data.password} secret /> : null}
-        {data.totp ? <Row icon={ShieldCheck} label="2FA-Code"><TotpCode secret={data.totp} /></Row> : null}
-        {data.note ? <Row icon={StickyNote} label="Notiz"><p className="text-sm whitespace-pre-wrap">{data.note}</p></Row> : null}
+        {data.email ? <Row icon={AtSign} label={P.email} value={data.email} /> : null}
+        {data.username ? <Row icon={User} label={P.username} value={data.username} /> : null}
+        {data.password ? <Row icon={KeyRound} label={P.password} value={data.password} secret /> : null}
+        {data.totp ? <Row icon={ShieldCheck} label={P.totp}><TotpCode secret={data.totp} /></Row> : null}
+        {data.note ? <Row icon={StickyNote} label={P.note}><p className="text-sm whitespace-pre-wrap">{data.note}</p></Row> : null}
       </div>
       <p className="mt-4 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
         {cipher?.remainingViews === 0
-          ? "Dieser Link ist jetzt verbraucht. Speichere die Daten bei Bedarf in deinem Passwortmanager."
-          : "Schließe diese Seite, wenn du fertig bist. Teile den Link nicht weiter."}
+          ? P.usedUp
+          : P.closeWhenDone}
       </p>
     </div>
   );

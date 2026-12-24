@@ -11,6 +11,8 @@ import { SecretEditor, isSecretEmpty, useSecretEditor } from "./vault/secret-edi
 import { useVault } from "./vault/vault-provider";
 import { isValidTotp } from "@/lib/crypto/totp";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
+import { useT } from "@/lib/i18n/client";
+import { optionLabel } from "@/lib/i18n/dictionary";
 import type { Account, ActionResult } from "@/lib/types";
 import type { LookupOptions } from "@/lib/domain/view-models";
 import { Button } from "./ui/button";
@@ -31,6 +33,8 @@ function Section({ icon: Icon, title, description, children }: { icon: React.Ele
 
 export function AccountForm({ account, lookups, defaults = {} }: { account?: Account; lookups: LookupOptions; defaults?: { person?: string } }) {
   const router = useRouter();
+  const t = useT();
+  const L = t.accountForm;
   const vault = useVault();
   const [state, setState] = useState<ActionResult<{ id: number }> | null>(null);
   const [pending, startTransition] = useTransition();
@@ -41,17 +45,17 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   const err = state && !state.ok ? state.fieldErrors : undefined;
   const editor = useSecretEditor(account?.id ?? null, account?.secret || null);
   const busy = useRef(false);
-  // Wurde ein neuer Account schon angelegt, das Secret aber nicht gespeichert, wird beim nächsten
-  // Versuch DIESE Zeile aktualisiert statt eine zweite anzulegen.
+  // If a new account was already created but its secret was not saved, the next attempt
+  // updates THIS row instead of creating a second one.
   const savedId = useRef<number | null>(account?.id ?? null);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (busy.current) return; // Doppelklick / doppeltes Enter
+    if (busy.current) return; // double click / double Enter
     const fd = new FormData(e.currentTarget);
     const totp = editor.state.values.totp;
     if (editor.state.dirty && totp && !isValidTotp(totp)) {
-      toast.error("Das 2FA-Secret ist ungültig – bitte korrigieren oder leeren.");
+      toast.error(L.invalidTotp);
       return;
     }
     busy.current = true;
@@ -63,20 +67,20 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   };
 
   const submit = async (fd: FormData) => {
-    // Geänderte Zugangsdaten, aber Tresor inzwischen gesperrt (Auto-Lock)? Erst entsperren statt still zu verwerfen.
-    // Bewusst VOR startTransition: Ein Dialog, der in einer Transition geöffnet wird, erscheint erst nach deren Ende.
+    // Credentials changed but the vault got locked in the meantime (auto-lock)? Unlock first instead of silently discarding.
+    // Deliberately BEFORE startTransition: a dialog opened inside a transition only appears once it has finished.
     if (editor.state.dirty && !(await vault.ensureUnlocked())) {
-      toast.error("Tresor ist gesperrt – bitte entsperren, sonst gehen die eingegebenen Zugangsdaten verloren.");
+      toast.error(L.vaultLocked);
       return;
     }
     await new Promise<void>((done) => startTransition(async () => {
       try {
       const r = await saveAccount(savedId.current, null, fd);
       setState(r);
-      if (!r.ok || !r.data) return void toast.error(r.ok ? "Fehler" : r.error);
+      if (!r.ok || !r.data) return void toast.error(r.ok ? L.error : r.error);
       const id = r.data.id;
       savedId.current = id;
-      // Geheimnisse erst NACH dem Speichern verschlüsseln: die Zeilen-ID ist Teil der Verschlüsselung (AAD)
+      // Encrypt secrets only AFTER saving: the row ID is part of the encryption (AAD)
       if (editor.state.dirty) {
         try {
           const empty = isSecretEmpty(editor.state.values);
@@ -84,12 +88,12 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
           const r2 = await saveAccountSecret(id, envelope, !!editor.state.values.password);
           if (!r2.ok) throw new Error(r2.error);
         } catch (x) {
-          // Im Formular bleiben – eingegebene Zugangsdaten bleiben erhalten, erneutes Speichern aktualisiert denselben Account
-          toast.error(`Account gespeichert, Zugangsdaten aber NICHT: ${(x as Error).message}. Bitte erneut speichern.`);
+          // Stay in the form – entered credentials are kept, saving again updates the same account
+          toast.error(L.secretNotSaved((x as Error).message));
           return;
         }
       }
-      toast.success(r.message ?? "Gespeichert");
+      toast.success(r.message ?? L.saved);
       router.push(`/accounts/${id}`);
       router.refresh();
       } finally {
@@ -101,102 +105,102 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   const onProvider = (v: string) => {
     setProviderId(v);
     const p = lookups.providers.find((x) => String(x.id) === v);
-    // Komfort: Kategorie & Name aus Anbieter übernehmen, wenn noch leer
+    // Convenience: take category & name from the provider if still empty
     if (p?.categoryId && !categoryId) setCategoryId(String(p.categoryId));
     if (p && !name.trim()) setName(p.name);
   };
 
   return (
     <form onSubmit={onSubmit} className="grid gap-4" noValidate>
-      <Section icon={KeyRound} title="Account" description="Um welchen Dienst geht es und wem gehört der Account?">
-        <Field label="Account-Name *" htmlFor="name" error={err?.name} className="sm:col-span-2">
-          <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="z. B. Amazon – Mama" required aria-invalid={!!err?.name} />
+      <Section icon={KeyRound} title={L.sectionAccount} description={L.sectionAccountDescription}>
+        <Field label={L.name} htmlFor="name" error={err?.name} className="sm:col-span-2">
+          <Input id="name" name="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={L.namePlaceholder} required aria-invalid={!!err?.name} />
         </Field>
-        <Field label="Anbieter" htmlFor="provider" hint={lookups.providers.length ? undefined : "Noch keine Anbieter – unter „Anbieter“ anlegen."}>
+        <Field label={L.provider} htmlFor="provider" hint={lookups.providers.length ? undefined : L.noProvidersHint}>
           <NativeSelect id="provider" name="provider" value={providerId} onChange={(e) => onProvider(e.target.value)}>
-            <option value="">– kein Anbieter –</option>
+            <option value="">{L.noProvider}</option>
             {lookups.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Kategorie" htmlFor="category">
+        <Field label={L.category} htmlFor="category">
           <NativeSelect id="category" name="category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-            <option value="">– keine –</option>
+            <option value="">{L.noCategory}</option>
             {lookups.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Zugehörige Person" htmlFor="person" error={err?.person}>
+        <Field label={L.person} htmlFor="person" error={err?.person}>
           <NativeSelect id="person" name="person" defaultValue={account?.person ? String(account.person.id) : defaults.person ?? ""}>
-            <option value="">– unbekannt –</option>
+            <option value="">{L.unknownOption}</option>
             {lookups.persons.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Accountstatus" htmlFor="accountStatus">
+        <Field label={L.accountStatus} htmlFor="accountStatus">
           <NativeSelect id="accountStatus" name="accountStatus" defaultValue={account?.accountStatus ?? "active"}>
-            <option value="">– nicht gesetzt –</option>
-            {ACCOUNT_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+            <option value="">{L.notSet}</option>
+            {ACCOUNT_STATUS.map((s) => <option key={s} value={s}>{optionLabel(t, "accountStatus", s)}</option>)}
           </NativeSelect>
         </Field>
       </Section>
 
-      <Section icon={UserRound} title="Login-Daten" description="Womit meldet man sich an? Leer lassen, wenn unbekannt – die App markiert es.">
-        <Field label="Login-E-Mail" htmlFor="loginEmail" error={err?.loginEmail}>
+      <Section icon={UserRound} title={L.sectionLogin} description={L.sectionLoginDescription}>
+        <Field label={L.loginEmail} htmlFor="loginEmail" error={err?.loginEmail}>
           <Input id="loginEmail" name="loginEmail" type="email" defaultValue={account?.loginEmail} placeholder="name@example.com" autoComplete="off" aria-invalid={!!err?.loginEmail} />
         </Field>
-        <Field label="Benutzername" htmlFor="username" error={err?.username}>
+        <Field label={L.username} htmlFor="username" error={err?.username}>
           <Input id="username" name="username" defaultValue={account?.username} autoComplete="off" />
         </Field>
-        <Field label="Login-URL" htmlFor="loginUrl" error={err?.loginUrl} hint={provider?.loginUrl ? `Leer = vom Anbieter: ${provider.loginUrl}` : undefined} className="sm:col-span-2">
+        <Field label={L.loginUrl} htmlFor="loginUrl" error={err?.loginUrl} hint={provider?.loginUrl ? L.loginUrlFromProvider(provider.loginUrl) : undefined} className="sm:col-span-2">
           <Input id="loginUrl" name="loginUrl" defaultValue={account?.loginUrl} placeholder={provider?.loginUrl || "https://…"} aria-invalid={!!err?.loginUrl} />
         </Field>
-        <Field label="Kunden- / Vertragsnummer" htmlFor="customerNumber" error={err?.customerNumber} className="sm:col-span-2">
+        <Field label={L.customerNumber} htmlFor="customerNumber" error={err?.customerNumber} className="sm:col-span-2">
           <Input id="customerNumber" name="customerNumber" defaultValue={account?.customerNumber} autoComplete="off" />
         </Field>
       </Section>
 
-      <Section icon={LockKeyhole} title="Zugangsdaten (verschlüsselt)" description="Ende-zu-Ende verschlüsselt mit deinem Master-Passwort. Server und Baserow sehen nur Chiffretext.">
+      <Section icon={LockKeyhole} title={L.sectionSecrets} description={L.sectionSecretsDescription}>
         <SecretEditor editor={editor} hadSecret={!!account?.hasSecret} />
       </Section>
 
-      <Section icon={ShieldCheck} title="Sicherheit" description="Status und optional ein Verweis auf einen externen Passwortmanager.">
-        <Field label="Passwortstatus" htmlFor="passwordStatus">
+      <Section icon={ShieldCheck} title={L.sectionSecurity} description={L.sectionSecurityDescription}>
+        <Field label={L.passwordStatus} htmlFor="passwordStatus">
           <NativeSelect id="passwordStatus" name="passwordStatus" defaultValue={account?.passwordStatus ?? ""}>
-            <option value="">– unbekannt –</option>
-            {PASSWORD_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+            <option value="">{L.unknownOption}</option>
+            {PASSWORD_STATUS.map((s) => <option key={s} value={s}>{optionLabel(t, "passwordStatus", s)}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="2FA-Status" htmlFor="twoFactorStatus">
+        <Field label={L.twoFactorStatus} htmlFor="twoFactorStatus">
           <NativeSelect id="twoFactorStatus" name="twoFactorStatus" defaultValue={account?.twoFactorStatus ?? ""}>
-            <option value="">– nicht gesetzt –</option>
-            {TWO_FACTOR_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+            <option value="">{L.notSet}</option>
+            {TWO_FACTOR_STATUS.map((s) => <option key={s} value={s}>{optionLabel(t, "twoFactorStatus", s)}</option>)}
           </NativeSelect>
         </Field>
-        <Field label="Passwortmanager-Verweis" htmlFor="passwordManagerRef" error={err?.passwordManagerRef} className="sm:col-span-2" hint="Optional, z. B. Link auf einen Vaultwarden-Eintrag">
+        <Field label={L.passwordManagerRef} htmlFor="passwordManagerRef" error={err?.passwordManagerRef} className="sm:col-span-2" hint={L.passwordManagerRefHint}>
           <Input id="passwordManagerRef" name="passwordManagerRef" defaultValue={account?.passwordManagerRef} autoComplete="off" />
         </Field>
         <div className="flex items-start gap-2 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground sm:col-span-2">
           <Info className="mt-0.5 size-3.5 shrink-0 text-primary" />
-          Ist ein Passwort im Tresor hinterlegt, setzt die App den Status automatisch auf „Im Tresor gespeichert“.
+          {L.vaultStatusInfo}
         </div>
       </Section>
 
-      <Section icon={LifeBuoy} title="Recovery" description="Wie kommt man wieder rein, wenn das Passwort weg ist?">
-        <Field label="Recovery-Methode / -Informationen" htmlFor="recovery" error={err?.recovery} className="sm:col-span-2" hint="z. B. Wiederherstellungs-E-Mail, Telefonnummer, wo die Backup-Codes liegen">
+      <Section icon={LifeBuoy} title={L.sectionRecovery} description={L.sectionRecoveryDescription}>
+        <Field label={L.recovery} htmlFor="recovery" error={err?.recovery} className="sm:col-span-2" hint={L.recoveryHint}>
           <Textarea id="recovery" name="recovery" defaultValue={account?.recovery} rows={3} />
         </Field>
       </Section>
 
-      <Section icon={StickyNote} title="Notizen" description="Alles Weitere, z. B. Kündigungsfristen oder Besonderheiten.">
-        <Field label="Notizen" htmlFor="notes" error={err?.notes} className="sm:col-span-2">
+      <Section icon={StickyNote} title={L.sectionNotes} description={L.sectionNotesDescription}>
+        <Field label={L.notes} htmlFor="notes" error={err?.notes} className="sm:col-span-2">
           <Textarea id="notes" name="notes" defaultValue={account?.notes} rows={4} />
         </Field>
       </Section>
 
       <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background/85 px-1 py-3 backdrop-blur">
         {state && !state.ok ? <p className="mr-auto text-sm text-destructive">{state.error}</p> : null}
-        <Button asChild variant="ghost"><Link href={account ? `/accounts/${account.id}` : "/accounts"}>Abbrechen</Link></Button>
+        <Button asChild variant="ghost"><Link href={account ? `/accounts/${account.id}` : "/accounts"}>{t.common.cancel}</Link></Button>
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <Save />}
-          {account ? "Speichern" : "Account anlegen"}
+          {account ? t.common.save : L.create}
         </Button>
       </div>
     </form>

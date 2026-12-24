@@ -1,10 +1,11 @@
 import "server-only";
 import { baserowEnv } from "@/lib/env";
+import { dictionaries, type Messages } from "@/lib/i18n/dictionary";
 
 /**
- * Dünner HTTP-Client für die Baserow REST API.
- * - Authentifizierung ausschließlich serverseitig per Datenbank-Token
- * - Keine Zeileninhalte in Logs (nur Status + Fehlercode)
+ * Thin HTTP client for the Baserow REST API.
+ * - Authentication only on the server via database token
+ * - No row contents in logs (only status + error code)
  */
 
 export class BaserowError extends Error {
@@ -17,13 +18,19 @@ export class BaserowError extends Error {
     this.name = "BaserowError";
   }
 
-  /** Für Nutzer verständliche Meldung (ohne interne Details/Token). */
+  /** User-friendly message in the given language (no internal details/token). */
+  userMessageFor(t: Messages): string {
+    const m = t.errors.baserow;
+    if (this.status === 0) return m.unreachable;
+    if (this.status === 401) return m.unauthorized;
+    if (this.status === 404) return m.notFound;
+    if (this.code === "ERROR_REQUEST_BODY_VALIDATION") return m.rejected(this.detail);
+    return m.other(this.status, this.code);
+  }
+
+  /** @deprecated German-only – use `userMessageFor(t)`. Kept for backwards compatibility. */
   get userMessage(): string {
-    if (this.status === 0) return "Baserow ist nicht erreichbar. Läuft der Container und stimmt BASEROW_URL?";
-    if (this.status === 401) return "Baserow lehnt den API-Token ab (ungültig oder fehlende Rechte).";
-    if (this.status === 404) return "Datensatz oder Tabelle in Baserow nicht gefunden (Table-IDs prüfen).";
-    if (this.code === "ERROR_REQUEST_BODY_VALIDATION") return `Baserow hat die Eingabe abgelehnt: ${this.detail}`;
-    return `Baserow-Fehler (${this.status}${this.code ? ", " + this.code : ""}).`;
+    return this.userMessageFor(dictionaries.de);
   }
 }
 
@@ -59,8 +66,8 @@ async function request<T>(method: string, path: string, opts: { query?: Query; b
       signal: AbortSignal.timeout(20_000),
     });
   } catch (e) {
-    console.error(`[baserow] ${method} ${path} → Netzwerkfehler: ${(e as Error).name}`);
-    throw new BaserowError(0, "NETWORK_ERROR", "Baserow nicht erreichbar");
+    console.error(`[baserow] ${method} ${path} → network error: ${(e as Error).name}`);
+    throw new BaserowError(0, "NETWORK_ERROR", "Baserow unreachable");
   }
 
   if (res.status === 204) return undefined as T;
@@ -74,7 +81,7 @@ async function request<T>(method: string, path: string, opts: { query?: Query; b
   if (!res.ok) {
     const d = (data ?? {}) as { error?: string; detail?: unknown };
     const detail = typeof d.detail === "string" ? d.detail : d.detail ? JSON.stringify(d.detail).slice(0, 300) : "";
-    // Bewusst nur Methode, Pfad (enthält nur IDs), Status und Fehlercode loggen.
+    // Deliberately log only method, path (contains only IDs), status and error code.
     console.error(`[baserow] ${method} ${path} → ${res.status} ${d.error ?? ""}`);
     throw new BaserowError(res.status, d.error ?? "", detail);
   }
@@ -145,7 +152,7 @@ export const baserow = {
     return request<{ name: string; visible_name: string; is_image: boolean }>("POST", `/user-files/upload-file/`, { form });
   },
 
-  /** Lädt eine Mediendatei serverseitig (für den authentifizierten Bild-Proxy). */
+  /** Fetches a media file on the server (for the authenticated image proxy). */
   async fetchMedia(fileName: string): Promise<Response> {
     const env = baserowEnv();
     return fetch(`${env.BASEROW_URL}/media/user_files/${encodeURIComponent(fileName)}`, {
@@ -154,14 +161,14 @@ export const baserow = {
     });
   },
 
-  /** Verbindungstest inkl. Latenz */
-  async ping(tableId: number): Promise<{ ok: boolean; ms: number; error?: string }> {
-    const t = Date.now();
+  /** Connection test incl. latency. Error text in the language of `t` (German if omitted). */
+  async ping(tableId: number, t: Messages = dictionaries.de): Promise<{ ok: boolean; ms: number; error?: string }> {
+    const start = Date.now();
     try {
       await request("GET", `/database/rows/table/${tableId}/`, { query: { size: 1 } });
-      return { ok: true, ms: Date.now() - t };
+      return { ok: true, ms: Date.now() - start };
     } catch (e) {
-      return { ok: false, ms: Date.now() - t, error: e instanceof BaserowError ? e.userMessage : "Unbekannter Fehler" };
+      return { ok: false, ms: Date.now() - start, error: e instanceof BaserowError ? e.userMessageFor(t) : t.errors.unknown };
     }
   },
 };

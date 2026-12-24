@@ -1,9 +1,33 @@
 #!/usr/bin/env node
 /**
- * NUR FÜR TESTS: füllt eine (Mock-)Baserow-Instanz mit Beispieldaten über den Datenbank-Token.
- * Liest BASEROW_URL, BASEROW_API_TOKEN und die Table-IDs aus der Umgebung.
+ * TESTING ONLY: fills a (mock) Baserow instance with sample data via the database token.
+ * Reads BASEROW_URL, BASEROW_API_TOKEN, the table IDs and BASEROW_SCHEMA_LANG (de|en) from the environment.
  *   node --env-file=.env scripts/dev/seed-demo.mjs
+ * Field names and select option values are taken from schema/baserow-schema.json in the schema language.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const schema = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "schema", "baserow-schema.json"), "utf8"));
+const LANG = process.env.BASEROW_SCHEMA_LANG?.trim().toLowerCase() === "en" ? "en" : "de";
+const nm = (x) => (LANG === "en" ? x.name_en ?? x.name : x.name);
+/** Baserow field name for table/key in the schema language. */
+const fld = (table, key) => {
+  const t = schema.tables[table];
+  if (t.primary.key === key) return nm(t.primary);
+  const f = t.fields.find((x) => x.key === key);
+  if (!f) throw new Error(`Unknown field ${table}.${key}`);
+  return nm(f);
+};
+/** Select option value for an option key in the schema language. */
+const opt = (key, optKey) => {
+  const o = schema.tables.accounts.fields.find((f) => f.key === key).options.find((x) => x.key === optKey);
+  return LANG === "en" ? o.value_en ?? o.value : o.value;
+};
+/** Builds a row object from { key: value } using the schema field names. */
+const row = (table, obj) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [fld(table, k), v]));
+
 const U = process.env.BASEROW_URL, T = process.env.BASEROW_API_TOKEN;
 const id = (k) => Number(process.env[`BASEROW_${k}_TABLE_ID`]);
 const api = async (m, p, b) => {
@@ -14,39 +38,89 @@ const api = async (m, p, b) => {
 const rows = async (t) => (await api("GET", `/database/rows/table/${t}/?user_field_names=true&size=200`)).results;
 const batch = async (t, items) => (await api("POST", `/database/rows/table/${t}/batch/?user_field_names=true`, { items })).items;
 
-const cats = Object.fromEntries((await rows(id("CATEGORIES"))).map((c) => [c.Name, c.id]));
-const persons = await batch(id("PERSONS"), [
-  { Name: "Mama", Beziehung: "Mutter", "E-Mail-Adressen": "mama@example.de\nmama.alt@web.de", Telefonnummer: "+49 171 1234567" },
-  { Name: "Papa", Beziehung: "Vater", "E-Mail-Adressen": "papa@example.de", Telefonnummer: "+49 160 7654321" },
-  { Name: "Oma Hilde", Beziehung: "Großmutter", "E-Mail-Adressen": "", Notizen: "Hat kein Smartphone, nur Festnetz." },
-  { Name: "Basti", Beziehung: "Ich", "E-Mail-Adressen": "basti@example.de" },
-]);
-const P = Object.fromEntries(persons.map((p) => [p.Name, p.id]));
-const provs = await batch(id("PROVIDERS"), [
-  { Name: "Amazon", Website: "https://amazon.de", "Login-URL": "https://www.amazon.de/ap/signin", Kategorie: [cats.Shopping] },
-  { Name: "Netflix", Website: "https://netflix.com", "Login-URL": "https://www.netflix.com/login", Kategorie: [cats.Streaming] },
-  { Name: "Sparkasse", Website: "https://sparkasse.de", Kategorie: [cats.Banken], Beschreibung: "Online-Banking" },
-  { Name: "Telekom", Website: "https://telekom.de", "Login-URL": "https://www.telekom.de/kundencenter", Kategorie: [cats.Mobilfunk] },
-  { Name: "GMX", Website: "https://gmx.net", "Login-URL": "https://www.gmx.net", Kategorie: [cats["E-Mail"]] },
-  { Name: "ELSTER", Website: "https://elster.de", "Login-URL": "https://www.elster.de/eportal/login", Kategorie: [cats["Behörden"]] },
-  { Name: "AOK", Website: "https://aok.de", Kategorie: [cats.Versicherungen] },
-  { Name: "Spotify", Website: "https://spotify.com", "Login-URL": "https://accounts.spotify.com/login", Kategorie: [cats.Streaming] },
-]);
-const V = Object.fromEntries(provs.map((p) => [p.Name, p]));
-const acc = (name, prov, person, extra = {}) => ({
-  "Account-Name": name, Anbieter: [V[prov].id], Person: person ? [P[person]] : [], Kategorie: V[prov].Kategorie.map((k) => k.id),
-  Accountstatus: "Aktiv", ...extra,
-});
-await batch(id("ACCOUNTS"), [
-  acc("Amazon – Mama", "Amazon", "Mama", { "Login-E-Mail": "mama@example.de", Benutzername: "mama@example.de", Passwortstatus: "Im Passwortmanager gespeichert", "2FA-Status": "Aktiv", "Recovery-Methode": "SMS an +49 171 1234567", "Passwortmanager-Verweis": "Vaultwarden › Familie › Amazon Mama" }),
-  acc("Amazon – Papa", "Amazon", "Papa", { "Login-E-Mail": "papa@example.de", Passwortstatus: "Unbekannt", "2FA-Status": "Inaktiv" }),
-  acc("Netflix Familie", "Netflix", "Papa", { "Login-E-Mail": "papa@example.de", Benutzername: "papa", Passwortstatus: "Bekannt", "2FA-Status": "Unbekannt", "Recovery-Methode": "E-Mail", "Kunden-/Vertragsnummer": "NF-88213" }),
-  acc("Online-Banking", "Sparkasse", "Mama", { Benutzername: "Legitimations-ID 4711", Passwortstatus: "Im Passwortmanager gespeichert", "2FA-Status": "Aktiv", "Kunden-/Vertragsnummer": "DE12 3456 …", "Login-URL": "https://www.sparkasse-zollernalb.de" }),
-  acc("Telekom Kundencenter", "Telekom", "Oma Hilde", { "Kunden-/Vertragsnummer": "550 123 456", Passwortstatus: "Muss zurückgesetzt werden", Accountstatus: "Wird überprüft", Notizen: "Festnetz + DSL 16" }),
-  acc("GMX Postfach", "GMX", "Mama", { "Login-E-Mail": "mama.alt@web.de", Benutzername: "mama.alt", Passwortstatus: "Unbekannt", Accountstatus: "Inaktiv" }),
-  acc("ELSTER Steuer", "ELSTER", "Papa", { Benutzername: "papa-elster", Passwortstatus: "Bekannt", "Recovery-Methode": "Zertifikatsdatei im Tresor, Backup auf NAS", "2FA-Status": "Aktiv", "Login-E-Mail": "papa@example.de" }),
-  acc("AOK Online", "AOK", null, { "Kunden-/Vertragsnummer": "A123456789" }),
-  acc("Spotify Duo", "Spotify", "Basti", { "Login-E-Mail": "basti@example.de", Benutzername: "hipps", Passwortstatus: "Im Passwortmanager gespeichert", "2FA-Status": "Aktiv", "Recovery-Methode": "E-Mail" }),
-  acc("Amazon – Oma", "Amazon", "Oma Hilde", { Accountstatus: "Unbekannt" }),
-]);
-console.log("Demo-Daten angelegt.");
+// Categories by German seed name, matched against German or English names in Baserow
+const catRows = await rows(id("CATEGORIES"));
+const catByName = new Map(catRows.map((c) => [String(c[fld("categories", "name")] || "").toLowerCase(), c.id]));
+const cat = (de) => {
+  const seed = schema.seed.categories.find((c) => c.name === de);
+  const hit = [de, seed?.name_en].filter(Boolean).map((n) => catByName.get(n.toLowerCase())).find((x) => x !== undefined);
+  return hit !== undefined ? [hit] : [];
+};
+
+// Demo content per language (German content is the original; English is for international demos/screenshots)
+const DEMO = LANG === "en" ? {
+  persons: [
+    { name: "Mom", relation: "Mother", emails: "mom@example.com\nmom.old@example.net", phone: "+44 7700 900123" },
+    { name: "Dad", relation: "Father", emails: "dad@example.com", phone: "+44 7700 900456" },
+    { name: "Grandma Rose", relation: "Grandmother", emails: "", notes: "No smartphone, landline only." },
+    { name: "Alex", relation: "Me", emails: "alex@example.com" },
+  ],
+  providers: [
+    { name: "Amazon", website: "https://amazon.com", loginUrl: "https://www.amazon.com/ap/signin", category: cat("Shopping") },
+    { name: "Netflix", website: "https://netflix.com", loginUrl: "https://www.netflix.com/login", category: cat("Streaming") },
+    { name: "PayPal", website: "https://paypal.com", loginUrl: "https://www.paypal.com/signin", category: cat("Banken"), description: "Online payments" },
+    { name: "Vodafone", website: "https://vodafone.com", category: cat("Mobilfunk") },
+    { name: "Google / Gmail", website: "https://google.com", loginUrl: "https://accounts.google.com", category: cat("E-Mail") },
+    { name: "Steam", website: "https://steampowered.com", loginUrl: "https://store.steampowered.com/login", category: cat("Gaming") },
+    { name: "Dropbox", website: "https://dropbox.com", category: cat("Sonstiges") },
+    { name: "Spotify", website: "https://spotify.com", loginUrl: "https://accounts.spotify.com/login", category: cat("Streaming") },
+  ],
+  accounts: [
+    ["Amazon – Mom", "Amazon", "Mom", { loginEmail: "mom@example.com", username: "mom@example.com", passwordStatus: "manager", twoFactorStatus: "active", recovery: "SMS to +44 7700 900123", passwordManagerRef: "Vaultwarden › Family › Amazon Mom" }],
+    ["Amazon – Dad", "Amazon", "Dad", { loginEmail: "dad@example.com", passwordStatus: "unknown", twoFactorStatus: "inactive" }],
+    ["Netflix Family", "Netflix", "Dad", { loginEmail: "dad@example.com", username: "dad", passwordStatus: "known", twoFactorStatus: "unknown", recovery: "Email", customerNumber: "NF-88213" }],
+    ["PayPal", "PayPal", "Mom", { loginEmail: "mom@example.com", passwordStatus: "manager", twoFactorStatus: "active", recovery: "Backup codes in the safe" }],
+    ["Vodafone contract", "Vodafone", "Grandma Rose", { customerNumber: "550 123 456", passwordStatus: "reset", accountStatus: "review", notes: "Landline + broadband" }],
+    ["Old Gmail", "Google / Gmail", "Mom", { loginEmail: "mom.old@example.net", username: "mom.old", passwordStatus: "unknown", accountStatus: "inactive" }],
+    ["Steam", "Steam", "Alex", { username: "alex_plays", passwordStatus: "known", recovery: "Steam Guard mobile app", twoFactorStatus: "active", loginEmail: "alex@example.com" }],
+    ["Dropbox family", "Dropbox", null, { customerNumber: "DB-2048" }],
+    ["Spotify Duo", "Spotify", "Alex", { loginEmail: "alex@example.com", username: "alex", passwordStatus: "manager", twoFactorStatus: "active", recovery: "Email" }],
+    ["Amazon – Grandma", "Amazon", "Grandma Rose", { accountStatus: "unknown" }],
+  ],
+} : {
+  persons: [
+    { name: "Mama", relation: "Mutter", emails: "mama@example.de\nmama.alt@web.de", phone: "+49 171 1234567" },
+    { name: "Papa", relation: "Vater", emails: "papa@example.de", phone: "+49 160 7654321" },
+    { name: "Oma Hilde", relation: "Großmutter", emails: "", notes: "Hat kein Smartphone, nur Festnetz." },
+    { name: "Basti", relation: "Ich", emails: "basti@example.de" },
+  ],
+  providers: [
+    { name: "Amazon", website: "https://amazon.de", loginUrl: "https://www.amazon.de/ap/signin", category: cat("Shopping") },
+    { name: "Netflix", website: "https://netflix.com", loginUrl: "https://www.netflix.com/login", category: cat("Streaming") },
+    { name: "Sparkasse", website: "https://sparkasse.de", category: cat("Banken"), description: "Online-Banking" },
+    { name: "Telekom", website: "https://telekom.de", loginUrl: "https://www.telekom.de/kundencenter", category: cat("Mobilfunk") },
+    { name: "GMX", website: "https://gmx.net", loginUrl: "https://www.gmx.net", category: cat("E-Mail") },
+    { name: "ELSTER", website: "https://elster.de", loginUrl: "https://www.elster.de/eportal/login", category: cat("Behörden") },
+    { name: "AOK", website: "https://aok.de", category: cat("Versicherungen") },
+    { name: "Spotify", website: "https://spotify.com", loginUrl: "https://accounts.spotify.com/login", category: cat("Streaming") },
+  ],
+  accounts: [
+    ["Amazon – Mama", "Amazon", "Mama", { loginEmail: "mama@example.de", username: "mama@example.de", passwordStatus: "manager", twoFactorStatus: "active", recovery: "SMS an +49 171 1234567", passwordManagerRef: "Vaultwarden › Familie › Amazon Mama" }],
+    ["Amazon – Papa", "Amazon", "Papa", { loginEmail: "papa@example.de", passwordStatus: "unknown", twoFactorStatus: "inactive" }],
+    ["Netflix Familie", "Netflix", "Papa", { loginEmail: "papa@example.de", username: "papa", passwordStatus: "known", twoFactorStatus: "unknown", recovery: "E-Mail", customerNumber: "NF-88213" }],
+    ["Online-Banking", "Sparkasse", "Mama", { username: "Legitimations-ID 4711", passwordStatus: "manager", twoFactorStatus: "active", customerNumber: "DE12 3456 …", loginUrl: "https://www.sparkasse-zollernalb.de" }],
+    ["Telekom Kundencenter", "Telekom", "Oma Hilde", { customerNumber: "550 123 456", passwordStatus: "reset", accountStatus: "review", notes: "Festnetz + DSL 16" }],
+    ["GMX Postfach", "GMX", "Mama", { loginEmail: "mama.alt@web.de", username: "mama.alt", passwordStatus: "unknown", accountStatus: "inactive" }],
+    ["ELSTER Steuer", "ELSTER", "Papa", { username: "papa-elster", passwordStatus: "known", recovery: "Zertifikatsdatei im Tresor, Backup auf NAS", twoFactorStatus: "active", loginEmail: "papa@example.de" }],
+    ["AOK Online", "AOK", null, { customerNumber: "A123456789" }],
+    ["Spotify Duo", "Spotify", "Basti", { loginEmail: "basti@example.de", username: "hipps", passwordStatus: "manager", twoFactorStatus: "active", recovery: "E-Mail" }],
+    ["Amazon – Oma", "Amazon", "Oma Hilde", { accountStatus: "unknown" }],
+  ],
+};
+
+const persons = await batch(id("PERSONS"), DEMO.persons.map((p) => row("persons", p)));
+const P = Object.fromEntries(persons.map((p) => [p[fld("persons", "name")], p.id]));
+const provs = await batch(id("PROVIDERS"), DEMO.providers.map((p) => row("providers", p)));
+const V = Object.fromEntries(provs.map((p) => [p[fld("providers", "name")], p]));
+// Option values are given as language-neutral keys and translated to the schema language.
+const OPT_KEYS = ["passwordStatus", "twoFactorStatus", "accountStatus"];
+const acc = (name, prov, person, extra = {}) => {
+  const o = {
+    name, provider: [V[prov].id], person: person ? [P[person]] : [], category: V[prov][fld("providers", "category")].map((k) => k.id),
+    accountStatus: "active", ...extra,
+  };
+  for (const k of OPT_KEYS) if (o[k]) o[k] = opt(k, o[k]);
+  return row("accounts", o);
+};
+await batch(id("ACCOUNTS"), DEMO.accounts.map(([n, pv, pe, x]) => acc(n, pv, pe, x)));
+console.log(`Demo data created (schema language: ${LANG}).`);

@@ -5,8 +5,10 @@ import { toast } from "sonner";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { clearCache } from "@/app/actions/auth";
+import { useT } from "@/lib/i18n/client";
 
 export function SettingsActions() {
+  const t = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
   return (
@@ -19,12 +21,12 @@ export function SettingsActions() {
           start(async () => {
             await clearCache();
             router.refresh();
-            toast.success("Daten neu aus Baserow geladen");
+            toast.success(t.settings.connection.reloaded);
           })
         }
       >
         <RefreshCw className={pending ? "animate-spin" : ""} />
-        Cache leeren &amp; neu laden
+        {t.settings.connection.clearCache}
       </Button>
     </div>
   );

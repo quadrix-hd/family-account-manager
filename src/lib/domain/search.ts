@@ -1,4 +1,4 @@
-/** Normalisierte Volltextsuche (Groß-/Kleinschreibung & Umlaute egal). Läuft auf Server & Client. */
+/** Normalised full-text search (ignores case & umlauts/diacritics). Runs on server & client. */
 export function normalize(s: string): string {
   return s
     .toLowerCase()
@@ -7,7 +7,7 @@ export function normalize(s: string): string {
     .replace(/[\u0300-\u036f]/g, "");
 }
 
-/** Alle Suchbegriffe müssen irgendwo im Heuhaufen vorkommen (AND-Suche). */
+/** All search terms must appear somewhere in the haystack (AND search). */
 export function matches(haystack: (string | null | undefined)[], query: string): boolean {
   const terms = normalize(query).split(/\s+/).filter(Boolean);
   if (!terms.length) return true;
@@ -15,7 +15,7 @@ export function matches(haystack: (string | null | undefined)[], query: string):
   return terms.every((t) => h.includes(t));
 }
 
-/** Score für Ranking: Treffer am Anfang des Namens zuerst */
+/** Ranking score: matches at the start of the name come first */
 export function rank(name: string, query: string): number {
   const n = normalize(name);
   const q = normalize(query.trim());

@@ -1,11 +1,15 @@
 import { PageHeader } from "@/components/page-header";
 import { ProvidersView } from "./providers-view";
 import { loadAccountRows, mediaUrl } from "@/lib/domain/view-models";
+import { getT } from "@/lib/i18n/server";
 
-export const metadata = { title: "Anbieter" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.providers.title };
+}
 
 export default async function ProvidersPage() {
-  const { snap, rows } = await loadAccountRows();
+  const [{ snap, rows }, t] = await Promise.all([loadAccountRows(), getT()]);
   const active = rows.filter((r) => !r.archived);
   const items = snap.providers.map((p) => ({
     provider: p,
@@ -15,7 +19,7 @@ export default async function ProvidersPage() {
   }));
   return (
     <>
-      <PageHeader title="Anbieter" description={`${snap.providers.length} Dienste und Unternehmen`} />
+      <PageHeader title={t.providers.title} description={t.providers.description(snap.providers.length)} />
       <ProvidersView items={items} categories={snap.categories.map((c) => ({ id: c.id, name: c.name, icon: c.icon, color: c.color }))} />
     </>
   );

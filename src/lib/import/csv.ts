@@ -1,4 +1,4 @@
-/** RFC-4180-CSV-Parser (Anführungszeichen, Zeilenumbrüche in Feldern, , ; oder Tab als Trenner) */
+/** RFC 4180 CSV parser (quotes, line breaks in fields, , ; or tab as delimiter) */
 export function parseCsv(text: string): string[][] {
   const src = text.replace(/^\uFEFF/, "");
   const firstLine = src.split(/\r?\n/, 1)[0] ?? "";
@@ -52,7 +52,12 @@ const SYN: Record<keyof Omit<ImportRecord, "index">, string[]> = {
   note: ["note", "notes", "notiz", "notizen", "extra", "comments"],
 };
 
-export type DetectedFormat = { format: string; mapped: Partial<Record<keyof typeof SYN, number>> };
+/** Detected export format (language-neutral key, label via t.importer.formats) */
+export type ImportFormat = "csv" | "bitwarden" | "firefox" | "safari" | "chrome";
+/** Reason why a file could not be read (text via t.importer.fileErrors) */
+export type CsvError = "empty" | "columns";
+
+export type DetectedFormat = { format: ImportFormat; mapped: Partial<Record<keyof typeof SYN, number>> };
 
 export function detectFormat(header: string[]): DetectedFormat {
   const h = header.map((x) => x.trim().toLowerCase());
@@ -61,18 +66,18 @@ export function detectFormat(header: string[]): DetectedFormat {
     const idx = h.findIndex((x) => names.includes(x));
     if (idx >= 0) mapped[k] = idx;
   }
-  let format = "CSV";
-  if (h.includes("login_uri")) format = "Bitwarden";
-  else if (h.includes("httprealm") || h.includes("formactionorigin")) format = "Firefox";
-  else if (h.includes("otpauth")) format = "Safari / iCloud-Schlüsselbund";
-  else if (h.join(",") === "name,url,username,password,note" || h.join(",") === "name,url,username,password") format = "Chrome / Edge / Brave";
+  let format: ImportFormat = "csv";
+  if (h.includes("login_uri")) format = "bitwarden";
+  else if (h.includes("httprealm") || h.includes("formactionorigin")) format = "firefox";
+  else if (h.includes("otpauth")) format = "safari";
+  else if (h.join(",") === "name,url,username,password,note" || h.join(",") === "name,url,username,password") format = "chrome";
   return { format, mapped };
 }
 
-export function toRecords(rows: string[][]): { format: string; records: ImportRecord[]; error?: string } {
-  if (rows.length < 2) return { format: "", records: [], error: "Die Datei enthält keine Einträge." };
+export function toRecords(rows: string[][]): { format: ImportFormat; records: ImportRecord[]; error?: CsvError } {
+  if (rows.length < 2) return { format: "csv", records: [], error: "empty" };
   const { format, mapped } = detectFormat(rows[0]);
-  if (mapped.url === undefined && mapped.title === undefined) return { format, records: [], error: "Spalten nicht erkannt. Erwartet z. B. name, url, username, password." };
+  if (mapped.url === undefined && mapped.title === undefined) return { format, records: [], error: "columns" };
   const get = (r: string[], k: keyof typeof SYN) => (mapped[k] !== undefined ? (r[mapped[k]!] ?? "").trim() : "");
   const records = rows.slice(1).map((r, i) => ({
     index: i,
@@ -83,6 +88,6 @@ export function toRecords(rows: string[][]): { format: string; records: ImportRe
     totp: get(r, "totp"),
     note: get(r, "note"),
   }));
-  // Bitwarden-Exporte enthalten auch Notizen/Karten ohne Login → nur Einträge mit URL, Login oder Passwort
+  // Bitwarden exports also contain notes/cards without a login → only entries with URL, login or password
   return { format, records: records.filter((x) => x.url || x.username || x.password) };
 }

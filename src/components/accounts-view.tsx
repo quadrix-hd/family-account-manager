@@ -8,9 +8,12 @@ import {
   ArrowDown, ArrowUp, ArrowUpDown, Archive, ArchiveRestore, Copy, ExternalLink, LayoutGrid, List, MoreHorizontal, Pencil, Search,
   SlidersHorizontal, Trash2, X, KeyRound, UserRound, Tags, CircleDot, ShieldCheck, ChevronLeft, ChevronRight, Building2, Plus,
 } from "lucide-react";
-import { cn, relativeTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { relativeTime } from "@/lib/i18n/format";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { optionLabel } from "@/lib/i18n/dictionary";
 import { matches } from "@/lib/domain/search";
-import { ISSUE_KEYS, ISSUE_LABELS } from "@/lib/domain/completeness";
+import { ISSUE_KEYS } from "@/lib/domain/completeness";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import type { AccountRow, LookupOptions } from "@/lib/domain/view-models";
 import { bulkUpdateAccounts, deleteAccounts, duplicateAccount, setArchived } from "@/app/actions/accounts";
@@ -63,27 +66,30 @@ export function AccountsView({
   rows: AccountRow[];
   lookups: LookupOptions;
   initial?: Record<string, string | undefined>;
-  /** Fest vorgegebene Filter (z. B. auf Personen-Seite) – werden ausgeblendet */
+  /** Fixed filters (e.g. on a person page) – hidden from the UI */
   fixed?: Partial<Pick<Filters, "person" | "category" | "provider">>;
   syncUrl?: boolean;
   compactHeader?: boolean;
 }) {
   const router = useRouter();
+  const t = useT();
+  const locale = useLocale();
+  const L = t.accounts;
   const [f, setF] = useState<Filters>(() => ({ ...readFilters(initial), ...fixed }));
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [pending, startTransition] = useTransition();
   const [confirmDelete, setConfirmDelete] = useState<number[] | null>(null);
   const [showFilters, setShowFilters] = useState(() => FILTER_KEYS.some((k) => initial[k]));
 
-  // Ansicht (Tabelle/Karten) merken
+  // Remember the view (table/cards)
   useEffect(() => {
     const v = localStorage.getItem("fam-accounts-view") ?? (window.matchMedia("(max-width: 767px)").matches ? "cards" : null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- Präferenz nach Hydration laden
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- load preference after hydration
     if (v && !initial.view) setF((p) => ({ ...p, view: v }));
   }, [initial.view]);
 
-  // Filter in URL spiegeln (teilbar, Zurück-Button). Nur schreiben, wenn sich der Query-String
-  // wirklich ändert – sonst triggert Next bei jedem replaceState ein Re-Render (Endlosschleife).
+  // Mirror filters into the URL (shareable, back button). Only write when the query string
+  // actually changes – otherwise Next re-renders on every replaceState (infinite loop).
   const fixedKeys = Object.keys(fixed).join(",");
   const queryString = useMemo(() => {
     const sp = new URLSearchParams();
@@ -143,7 +149,7 @@ export function AccountsView({
   const pageRows = filtered.slice((page - 1) * f.size, page * f.size);
   const activeFilters = FILTER_KEYS.filter((k) => f[k] && !(k in fixed)).length;
 
-  // Auswahl auf sichtbare/gefilterte Zeilen beschränken
+  // Restrict the selection to visible/filtered rows
   const visibleIds = new Set(filtered.map((r) => r.id));
   const sel = [...selected].filter((id) => visibleIds.has(id));
   const allOnPage = pageRows.length > 0 && pageRows.every((r) => selected.has(r.id));
@@ -168,11 +174,11 @@ export function AccountsView({
     startTransition(async () => {
       const r = await fn();
       if (r.ok) {
-        toast.success(r.message ?? "Gespeichert");
+        toast.success(r.message ?? L.saved);
         setSelected(new Set());
         after?.(r.data);
         router.refresh();
-      } else toast.error(r.error ?? "Fehler");
+      } else toast.error(r.error ?? L.error);
     });
 
   const sortBy = (key: string) =>
@@ -190,26 +196,26 @@ export function AccountsView({
   const rowMenu = (a: AccountRow) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="Aktionen" onClick={(e) => e.stopPropagation()}>
+        <Button variant="ghost" size="icon-sm" aria-label={L.actions} onClick={(e) => e.stopPropagation()}>
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}`}><KeyRound />Details öffnen</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}/edit`}><Pencil />Bearbeiten</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}`}><KeyRound />{L.openDetails}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}/edit`}><Pencil />{t.common.edit}</Link></DropdownMenuItem>
         {a.effectiveLoginUrl ? (
           <DropdownMenuItem asChild>
-            <a href={a.effectiveLoginUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />Login-Seite öffnen</a>
+            <a href={a.effectiveLoginUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />{L.openLoginPage}</a>
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuItem onSelect={() => run(() => duplicateAccount(a.id), (d) => router.push(`/accounts/${(d as { id: number }).id}/edit`))}>
-          <Copy />Duplizieren
+          <Copy />{L.duplicate}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => run(() => setArchived([a.id], !a.archived))}>
-          {a.archived ? <><ArchiveRestore />Wiederherstellen</> : <><Archive />Archivieren</>}
+          {a.archived ? <><ArchiveRestore />{L.restore}</> : <><Archive />{L.archive}</>}
         </DropdownMenuItem>
-        <DropdownMenuItem destructive onSelect={() => setConfirmDelete([a.id])}><Trash2 />Löschen</DropdownMenuItem>
+        <DropdownMenuItem destructive onSelect={() => setConfirmDelete([a.id])}><Trash2 />{t.common.delete}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -222,8 +228,8 @@ export function AccountsView({
         onChange={(e) => set({ [key]: e.target.value } as Partial<Filters>)}
         className={cn("h-8 w-auto min-w-36 text-[13px]", f[key] && "border-primary/50 bg-primary/5 text-foreground")}
       >
-        <option value="">{label}: alle</option>
-        {allowNone ? <option value="none">{label}: ohne</option> : null}
+        <option value="">{L.filterAll(label)}</option>
+        {allowNone ? <option value="none">{L.filterNone(label)}</option> : null}
         {options.map((o) => (
           <option key={o.v} value={o.v}>{o.l}</option>
         ))}
@@ -240,25 +246,25 @@ export function AccountsView({
             <Input
               value={f.q}
               onChange={(e) => set({ q: e.target.value })}
-              placeholder="Suchen nach Anbieter, Name, E-Mail, Benutzer, Kundennummer…"
+              placeholder={L.searchPlaceholder}
               className="h-9 pl-9"
-              aria-label="Accounts durchsuchen"
+              aria-label={L.searchLabel}
             />
             {f.q ? (
-              <button onClick={() => set({ q: "" })} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label="Suche leeren">
+              <button onClick={() => set({ q: "" })} className="absolute top-1/2 right-2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:text-foreground" aria-label={L.clearSearch}>
                 <X className="size-3.5" />
               </button>
             ) : null}
           </div>
           <Button variant={showFilters || activeFilters ? "secondary" : "outline"} onClick={() => setShowFilters((s) => !s)}>
             <SlidersHorizontal />
-            Filter
+            {L.filter}
             {activeFilters ? <span className="rounded bg-primary px-1.5 text-[11px] text-primary-foreground">{activeFilters}</span> : null}
           </Button>
           <div className="inline-flex rounded-md border bg-card/40 p-0.5">
             {[
-              { v: "table", icon: List, l: "Tabelle" },
-              { v: "cards", icon: LayoutGrid, l: "Karten" },
+              { v: "table", icon: List, l: L.viewTable },
+              { v: "cards", icon: LayoutGrid, l: L.viewCards },
             ].map((o) => (
               <Tooltip key={o.v} content={o.l}>
                 <button
@@ -276,28 +282,28 @@ export function AccountsView({
           </div>
           {!compactHeader ? (
             <Button asChild>
-              <Link href={`/accounts/new${fixed.person ? `?person=${fixed.person}` : ""}`}><Plus />Neu</Link>
+              <Link href={`/accounts/new${fixed.person ? `?person=${fixed.person}` : ""}`}><Plus />{L.new}</Link>
             </Button>
           ) : null}
         </div>
 
         {showFilters ? (
           <div className="flex animate-fade-in flex-wrap items-center gap-2 rounded-lg border bg-card/40 p-2">
-            {filterSelect("person", "Person", lookups.persons.map((p) => ({ v: String(p.id), l: p.name })))}
-            {filterSelect("category", "Kategorie", lookups.categories.map((c) => ({ v: String(c.id), l: c.name })))}
-            {filterSelect("provider", "Anbieter", lookups.providers.map((p) => ({ v: String(p.id), l: p.name })))}
-            {filterSelect("status", "Status", ACCOUNT_STATUS.map((s) => ({ v: s, l: s })))}
-            {filterSelect("pw", "Passwort", PASSWORD_STATUS.map((s) => ({ v: s, l: s })))}
-            {filterSelect("tfa", "2FA", TWO_FACTOR_STATUS.map((s) => ({ v: s, l: s })))}
+            {filterSelect("person", L.person, lookups.persons.map((p) => ({ v: String(p.id), l: p.name })))}
+            {filterSelect("category", L.category, lookups.categories.map((c) => ({ v: String(c.id), l: c.name })))}
+            {filterSelect("provider", L.provider, lookups.providers.map((p) => ({ v: String(p.id), l: p.name })))}
+            {filterSelect("status", L.status, ACCOUNT_STATUS.map((s) => ({ v: s, l: optionLabel(t, "accountStatus", s) })))}
+            {filterSelect("pw", L.password, PASSWORD_STATUS.map((s) => ({ v: s, l: optionLabel(t, "passwordStatus", s) })))}
+            {filterSelect("tfa", L.twoFactor, TWO_FACTOR_STATUS.map((s) => ({ v: s, l: optionLabel(t, "twoFactorStatus", s) })))}
             {filterSelect(
               "issue",
-              "Vollständigkeit",
-              [{ v: "any", l: "Unvollständig (beliebig)" }, { v: "complete", l: "Vollständig" }, ...ISSUE_KEYS.map((k) => ({ v: k, l: ISSUE_LABELS[k] }))],
+              L.completeness,
+              [{ v: "any", l: L.incompleteAny }, { v: "complete", l: L.complete }, ...ISSUE_KEYS.map((k) => ({ v: k, l: L.issues[k] }))],
               false,
             )}
             <label className="ml-1 flex items-center gap-2 text-[13px] text-muted-foreground">
               <Checkbox checked={f.archived === "1"} onCheckedChange={(c) => set({ archived: c ? "1" : "" })} />
-              Archiv anzeigen
+              {L.showArchive}
             </label>
             {activeFilters || f.archived ? (
               <Button
@@ -306,107 +312,107 @@ export function AccountsView({
                 className="ml-auto"
                 onClick={() => set(Object.fromEntries([...FILTER_KEYS.filter((k) => !(k in fixed)).map((k) => [k, ""]), ["archived", ""]]))}
               >
-                <X />Zurücksetzen
+                <X />{L.reset}
               </Button>
             ) : null}
           </div>
         ) : null}
       </div>
 
-      {/* Bulk-Leiste */}
+      {/* Bulk bar */}
       {sel.length ? (
         <div className="sticky top-16 z-20 flex animate-slide-up flex-wrap items-center gap-2 rounded-lg border border-primary/30 bg-popover/95 px-3 py-2 shadow-lg backdrop-blur lg:top-3">
-          <span className="text-sm font-medium">{sel.length} ausgewählt</span>
-          <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSelected(new Set())}>Aufheben</button>
+          <span className="text-sm font-medium">{L.selected(sel.length)}</span>
+          <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setSelected(new Set())}>{L.clearSelection}</button>
           {sel.length < filtered.length ? (
             <button className="text-xs text-primary hover:underline" onClick={() => setSelected(new Set(filtered.map((r) => r.id)))}>
-              Alle {filtered.length} auswählen
+              {L.selectAllN(filtered.length)}
             </button>
           ) : null}
           <div className="ml-auto flex flex-wrap gap-2">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" disabled={pending}><Pencil />Zuweisen / Status</Button>
+                <Button variant="outline" size="sm" disabled={pending}><Pencil />{L.assignStatus}</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><UserRound />Person</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><UserRound />{L.person}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.persons.map((p) => (
                       <DropdownMenuItem key={p.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { person: p.id }))}>{p.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { person: null }))}>Keine Person</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { person: null }))}>{L.noPerson}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><Tags />Kategorie</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><Tags />{L.category}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.categories.map((c) => (
                       <DropdownMenuItem key={c.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { category: c.id }))}>{c.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { category: null }))}>Keine Kategorie</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { category: null }))}>{L.noCategory}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><Building2 />Anbieter</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><Building2 />{L.provider}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.providers.map((p) => (
                       <DropdownMenuItem key={p.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { provider: p.id }))}>{p.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { provider: null }))}>Kein Anbieter</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { provider: null }))}>{L.noProvider}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSeparator />
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><CircleDot />Accountstatus</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><CircleDot />{L.accountStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {ACCOUNT_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { accountStatus: s }))}>{s}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { accountStatus: s }))}>{optionLabel(t, "accountStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><KeyRound />Passwortstatus</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><KeyRound />{L.passwordStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {PASSWORD_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { passwordStatus: s }))}>{s}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { passwordStatus: s }))}>{optionLabel(t, "passwordStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
-                  <DropdownMenuSubTrigger><ShieldCheck />2FA-Status</DropdownMenuSubTrigger>
+                  <DropdownMenuSubTrigger><ShieldCheck />{L.twoFactorStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {TWO_FACTOR_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { twoFactorStatus: s }))}>{s}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { twoFactorStatus: s }))}>{optionLabel(t, "twoFactorStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               </DropdownMenuContent>
             </DropdownMenu>
             <Button variant="outline" size="sm" disabled={pending} onClick={() => run(() => setArchived(sel, f.archived !== "1"))}>
-              {f.archived === "1" ? <><ArchiveRestore />Wiederherstellen</> : <><Archive />Archivieren</>}
+              {f.archived === "1" ? <><ArchiveRestore />{L.restore}</> : <><Archive />{L.archive}</>}
             </Button>
             <Button variant="outline" size="sm" disabled={pending} className="text-destructive" onClick={() => setConfirmDelete(sel)}>
-              <Trash2 />Löschen
+              <Trash2 />{t.common.delete}
             </Button>
           </div>
         </div>
       ) : null}
 
-      {/* Inhalt */}
+      {/* Content */}
       {filtered.length === 0 ? (
         <EmptyState
           icon={rows.length ? Search : KeyRound}
-          title={rows.length ? "Keine passenden Accounts" : "Noch keine Accounts"}
-          description={rows.length ? "Passe Suche oder Filter an." : "Erfasse den ersten Account deiner Familie."}
+          title={rows.length ? L.emptyFilteredTitle : L.emptyTitle}
+          description={rows.length ? L.emptyFilteredDescription : L.emptyDescription}
           action={
             rows.length ? (
-              <Button variant="outline" onClick={() => setF({ ...DEFAULTS, view: f.view, ...fixed })}>Filter zurücksetzen</Button>
+              <Button variant="outline" onClick={() => setF({ ...DEFAULTS, view: f.view, ...fixed })}>{L.resetFilters}</Button>
             ) : (
-              <Button asChild><Link href="/accounts/new"><Plus />Account erstellen</Link></Button>
+              <Button asChild><Link href="/accounts/new"><Plus />{L.createAccount}</Link></Button>
             )
           }
         />
@@ -426,25 +432,25 @@ export function AccountsView({
                 <AccountIcon a={a} size="lg" />
                 <div className="min-w-0 flex-1">
                   <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium hover:text-primary">{a.name}</Link>
-                  <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? "Kein Anbieter"}{a.category ? ` · ${a.category.name}` : ""}</div>
+                  <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? L.noProvider}{a.category ? ` · ${a.category.name}` : ""}</div>
                 </div>
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label="Auswählen" className="md:opacity-0 md:group-hover:opacity-100 data-[state=checked]:opacity-100" />
+                  <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={L.select} className="md:opacity-0 md:group-hover:opacity-100 data-[state=checked]:opacity-100" />
                   {rowMenu(a)}
                 </div>
               </div>
               <div className="mt-4 grid gap-1.5 text-[13px]">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Login</span>
+                  <span className="text-muted-foreground">{L.login}</span>
                   <span className="flex min-w-0 items-center gap-1">
-                    <span className="truncate">{a.loginEmail || a.username || <span className="text-warning">unbekannt</span>}</span>
-                    <CopyButton value={a.loginEmail || a.username} label="Login" />
+                    <span className="truncate">{a.loginEmail || a.username || <span className="text-warning">{L.unknown}</span>}</span>
+                    <CopyButton value={a.loginEmail || a.username} label={L.login} />
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-muted-foreground">Person</span>
+                  <span className="text-muted-foreground">{L.person}</span>
                   <span className="flex items-center gap-1.5 truncate">
-                    {a.person ? <><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" />{a.person.name}</> : <span className="text-warning">unbekannt</span>}
+                    {a.person ? <><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" />{a.person.name}</> : <span className="text-warning">{L.unknown}</span>}
                   </span>
                 </div>
               </div>
@@ -464,16 +470,16 @@ export function AccountsView({
               <thead className="border-b bg-muted/30 text-[12px] text-muted-foreground">
                 <tr>
                   <th className="w-10 py-2.5 pl-4">
-                    <Checkbox checked={allOnPage ? true : someOnPage ? "indeterminate" : false} onCheckedChange={toggleAll} aria-label="Alle auswählen" />
+                    <Checkbox checked={allOnPage ? true : someOnPage ? "indeterminate" : false} onCheckedChange={toggleAll} aria-label={L.selectAll} />
                   </th>
-                  {sortHead("name", "Account")}
-                  {sortHead("login", "Login")}
-                  {"person" in fixed ? null : sortHead("person", "Person")}
-                  {sortHead("category", "Kategorie", "hidden 2xl:table-cell")}
-                  {sortHead("status", "Status")}
-                  <th className="px-3 py-2.5 text-left font-medium">Sicherheit</th>
-                  {sortHead("score", "Vollst.")}
-                  {sortHead("updated", "Geändert", "hidden xl:table-cell")}
+                  {sortHead("name", L.colAccount)}
+                  {sortHead("login", L.login)}
+                  {"person" in fixed ? null : sortHead("person", L.person)}
+                  {sortHead("category", L.category, "hidden 2xl:table-cell")}
+                  {sortHead("status", L.status)}
+                  <th className="px-3 py-2.5 text-left font-medium">{L.colSecurity}</th>
+                  {sortHead("score", L.colCompleteness)}
+                  {sortHead("updated", L.colUpdated, "hidden xl:table-cell")}
                   <th className="w-12" />
                 </tr>
               </thead>
@@ -485,7 +491,7 @@ export function AccountsView({
                     className={cn("group cursor-pointer transition-colors hover:bg-accent/40", selected.has(a.id) && "bg-primary/5")}
                   >
                     <td className="py-2.5 pl-4" onClick={(e) => e.stopPropagation()}>
-                      <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={`${a.name} auswählen`} />
+                      <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label={L.selectRow(a.name)} />
                     </td>
                     <td className="px-3 py-2.5">
                       <div className="flex items-center gap-3">
@@ -493,7 +499,7 @@ export function AccountsView({
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 truncate font-medium">
                             <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="truncate hover:text-primary focus-visible:underline">{a.name}</Link>
-                            {a.archived ? <Badge tone="muted">Archiv</Badge> : null}
+                            {a.archived ? <Badge tone="muted">{L.archived}</Badge> : null}
                           </div>
                           <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? "–"}</div>
                         </div>
@@ -501,9 +507,9 @@ export function AccountsView({
                     </td>
                     <td className="max-w-52 px-3 py-2.5">
                       <div className="flex items-center gap-1">
-                        <span className={cn("truncate", !(a.loginEmail || a.username) && "text-warning")}>{a.loginEmail || a.username || "unbekannt"}</span>
+                        <span className={cn("truncate", !(a.loginEmail || a.username) && "text-warning")}>{a.loginEmail || a.username || L.unknown}</span>
                         <span className="opacity-0 group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
-                          <CopyButton value={a.loginEmail || a.username} label="Login" />
+                          <CopyButton value={a.loginEmail || a.username} label={L.login} />
                         </span>
                       </div>
                       {a.loginEmail && a.username && a.username !== a.loginEmail ? <div className="truncate text-xs text-muted-foreground">{a.username}</div> : null}
@@ -512,7 +518,7 @@ export function AccountsView({
                       <td className="px-3 py-2.5">
                         {a.person ? (
                           <span className="flex items-center gap-2"><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" /><span className="truncate">{a.person.name}</span></span>
-                        ) : <span className="text-warning">unbekannt</span>}
+                        ) : <span className="text-warning">{L.unknown}</span>}
                       </td>
                     )}
                     <td className="hidden px-3 py-2.5 2xl:table-cell">
@@ -525,11 +531,11 @@ export function AccountsView({
                       <div className="flex flex-wrap gap-1"><PasswordStatusBadge value={a.passwordStatus} short /><TwoFactorBadge value={a.twoFactorStatus} /></div>
                     </td>
                     <td className="px-3 py-2.5">
-                      <Tooltip content={a.issues.length ? a.issues.map((i) => ISSUE_LABELS[i]).join(" · ") : "Vollständig"}>
+                      <Tooltip content={a.issues.length ? a.issues.map((i) => L.issues[i]).join(" · ") : L.complete}>
                         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular"><ScoreRing score={a.score} size={20} />{a.score}%</span>
                       </Tooltip>
                     </td>
-                    <td className="hidden px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground xl:table-cell"><span suppressHydrationWarning>{relativeTime(a.updatedAt)}</span></td>
+                    <td className="hidden px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground xl:table-cell"><span suppressHydrationWarning>{relativeTime(locale, a.updatedAt)}</span></td>
                     <td className="pr-3" onClick={(e) => e.stopPropagation()}>{rowMenu(a)}</td>
                   </tr>
                 ))}
@@ -543,16 +549,16 @@ export function AccountsView({
       {filtered.length > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-muted-foreground">
           <span className="tabular">
-            {(page - 1) * f.size + 1}–{Math.min(page * f.size, filtered.length)} von {filtered.length}
-            {filtered.length !== rows.filter((r) => (f.archived === "1" ? r.archived : !r.archived)).length ? " (gefiltert)" : ""}
+            {L.range((page - 1) * f.size + 1, Math.min(page * f.size, filtered.length), filtered.length)}
+            {filtered.length !== rows.filter((r) => (f.archived === "1" ? r.archived : !r.archived)).length ? L.filtered : ""}
           </span>
           <div className="flex items-center gap-2">
-            <NativeSelect value={f.size} onChange={(e) => set({ size: Number(e.target.value) })} className="h-8 w-auto text-[13px]" aria-label="Einträge pro Seite">
-              {[25, 50, 100, 250].map((n) => <option key={n} value={n}>{n} / Seite</option>)}
+            <NativeSelect value={f.size} onChange={(e) => set({ size: Number(e.target.value) })} className="h-8 w-auto text-[13px]" aria-label={L.perPageLabel}>
+              {[25, 50, 100, 250].map((n) => <option key={n} value={n}>{L.perPage(n)}</option>)}
             </NativeSelect>
-            <Button variant="outline" size="icon-sm" disabled={page <= 1} onClick={() => setF((p) => ({ ...p, page: page - 1 }))} aria-label="Vorherige Seite"><ChevronLeft /></Button>
-            <span className="tabular min-w-16 text-center">Seite {page}/{pages}</span>
-            <Button variant="outline" size="icon-sm" disabled={page >= pages} onClick={() => setF((p) => ({ ...p, page: page + 1 }))} aria-label="Nächste Seite"><ChevronRight /></Button>
+            <Button variant="outline" size="icon-sm" disabled={page <= 1} onClick={() => setF((p) => ({ ...p, page: page - 1 }))} aria-label={L.prevPage}><ChevronLeft /></Button>
+            <span className="tabular min-w-16 text-center">{L.pageOf(page, pages)}</span>
+            <Button variant="outline" size="icon-sm" disabled={page >= pages} onClick={() => setF((p) => ({ ...p, page: page + 1 }))} aria-label={L.nextPage}><ChevronRight /></Button>
           </div>
         </div>
       ) : null}
@@ -560,8 +566,8 @@ export function AccountsView({
       <ConfirmDialog
         open={!!confirmDelete}
         onOpenChange={(o) => !o && setConfirmDelete(null)}
-        title={confirmDelete && confirmDelete.length > 1 ? `${confirmDelete.length} Accounts löschen?` : "Account löschen?"}
-        description="Die Einträge werden in Baserow gelöscht (dort 3 Tage im Papierkorb wiederherstellbar), aktive Freigabe-Links dazu werden widerrufen. Alternativ kannst du Accounts archivieren."
+        title={confirmDelete && confirmDelete.length > 1 ? L.deleteManyTitle(confirmDelete.length) : L.deleteOneTitle}
+        description={L.deleteDescription}
         onConfirm={() => {
           const ids = confirmDelete ?? [];
           setConfirmDelete(null);

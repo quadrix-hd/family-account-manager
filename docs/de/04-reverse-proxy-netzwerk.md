@@ -45,7 +45,7 @@ Den `networks`-Block im Dashboard-Compose kannst du dann entfernen. Der Token ge
 
 Beide Container lauschen nur auf `127.0.0.1` (`BASEROW_BIND`, `DASHBOARD_BIND`). Wenn der Proxy auf einem anderen Host läuft, die LAN-IP binden und die Firewall entsprechend einschränken.
 
-> **Wichtig:** Ist Port 3000 (Dashboard) oder 8080 (Baserow) im LAN direkt erreichbar, umgeht man dort den Reverse Proxy samt SSO – und kann beim Dashboard die Client-IP (`X-Forwarded-For`) fälschen, womit die Login-Sperre pro IP wirkungslos wird. Port daher **nur** für den Proxy (z. B. den Newt-Container) freigeben – per Bindung an die passende IP **und** Firewall-Regel (Docker umgeht `ufw`; auf UniFi z. B. eine Regel, die nur Newt → docker02:3000/8080 erlaubt).
+> **Wichtig:** Ist Port 3000 (Dashboard) oder 8080 (Baserow) im LAN direkt erreichbar, umgeht man dort den Reverse Proxy samt SSO – und kann beim Dashboard die Client-IP (`X-Forwarded-For`) fälschen, womit die Login-Sperre pro IP wirkungslos wird. Port daher **nur** für den Proxy (z. B. den Newt-Container) freigeben – per Bindung an die passende IP **und** Firewall-Regel (Docker umgeht `ufw`; auf UniFi z. B. eine Regel, die nur Newt → docker-host:3000/8080 erlaubt).
 
 ### Pangolin
 
@@ -63,7 +63,7 @@ Pangolin setzt `X-Forwarded-Proto: https`, deshalb setzt das Dashboard das Sessi
 Freigabe-Empfänger müssen die Seite ohne Login erreichen. In der Pangolin-Ressource deshalb **Regeln (Bypass)** für
 `/s/*`, `/api/share/open` und `/_next/*` anlegen. Details: [06 – Update](06-update.md#10--11).
 Außerdem in der Dashboard-`.env` `PUBLIC_URL=https://accounts.example.com` setzen, damit die Links die öffentliche Adresse enthalten
-und nicht `http://docker02:3000`.
+und nicht `http://docker-host:3000`.
 
 #### Client-IP / `TRUST_PROXY_HOPS`
 

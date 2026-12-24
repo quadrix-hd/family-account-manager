@@ -1,5 +1,5 @@
 "use client";
-/** TOTP (RFC 6238) im Browser – akzeptiert Base32-Secret oder otpauth://-URI */
+/** TOTP (RFC 6238) in the browser – accepts a Base32 secret or an otpauth:// URI */
 import { fromBase32 } from "./encoding";
 
 export type TotpConfig = { secret: Uint8Array<ArrayBuffer>; digits: number; period: number; algorithm: "SHA-1" | "SHA-256" | "SHA-512"; issuer?: string; label?: string };

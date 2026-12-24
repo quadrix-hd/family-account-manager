@@ -12,6 +12,7 @@ BASEROW_URL=https://baserow.example.com node scripts/setup-baserow.mjs
 |---|---|
 | `--workspace "Familie"` | Workspace wählen/anlegen (Standard: erster vorhandener) |
 | `--database "…"` | Anderer Datenbankname |
+| `--lang de\|en` | Sprache der Tabellen- und Feldnamen (Standard `de`). Wird als `BASEROW_SCHEMA_LANG` mit ausgegeben |
 | `--no-seed` | Keine Standard-Kategorien |
 | `--no-token` | Keinen neuen Token erzeugen (z. B. beim erneuten Lauf) |
 | `--write-env .env` | Table-IDs/Token direkt in eine Datei schreiben (nur bei Ausführung mit lokalem Node, nicht im Container) |
@@ -23,11 +24,17 @@ Das Skript ist **idempotent**: Vorhandene Tabellen und Felder erkennt es und lä
 
 > Warum braucht das Skript dein Passwort? Tabellen und Felder lassen sich bei Baserow nur mit einem Benutzer-Login (JWT) anlegen, Datenbank-Tokens dürfen nur Zeilen bearbeiten. Das Passwort wird nur für diesen Lauf genutzt und nirgends gespeichert. Das Dashboard selbst bekommt nur den eingeschränkten Token.
 
+### Schema-Sprache
+
+Das Schema gibt es mit deutschen und englischen Tabellen- und Feldnamen (`name` bzw. `name_en` in `schema/baserow-schema.json`).
+Welche Variante eine Installation nutzt, steht in `BASEROW_SCHEMA_LANG` (`de` oder `en`, Standard `de`).
+Bestehende Installationen bleiben bei `de` und brauchen keine Änderung. Werte von Einfachauswahl-Feldern erkennt die App in beiden Sprachen.
+
 ## Variante B: Manuell
 
 1. **Datenbank anlegen:** Im Workspace auf *+ Neu → Datenbank* klicken, Name „Family Account Manager“.
 2. **Tabellen anlegen:** `Kategorien`, `Personen`, `Anbieter`, `Accounts`. Die Standardfelder „Notes“/„Active“ kannst du löschen, sie stören aber nicht.
-3. **Felder anlegen.** Die Namen müssen **exakt** so lauten, sie stehen in `schema/baserow-schema.json`:
+3. **Felder anlegen.** Die Namen müssen **exakt** so lauten, sie stehen in `schema/baserow-schema.json` (englische Namen stehen dort unter `name_en`, dann `BASEROW_SCHEMA_LANG=en` setzen):
 
 ### Kategorien
 | Feld | Typ |
@@ -141,6 +148,7 @@ BASEROW_CATEGORIES_TABLE_ID=…
 BASEROW_PROVIDERS_TABLE_ID=…
 BASEROW_SHARES_TABLE_ID=…
 BASEROW_SYSTEM_TABLE_ID=…
+BASEROW_SCHEMA_LANG=de
 ```
 
 Danach `docker compose up -d`. Umgebungsvariablen werden nur beim Containerstart gelesen.

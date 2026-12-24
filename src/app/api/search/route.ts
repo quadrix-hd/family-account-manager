@@ -4,12 +4,14 @@ import { BaserowError } from "@/lib/baserow/client";
 import { getSnapshot } from "@/lib/baserow/repository";
 import { matches, rank } from "@/lib/domain/search";
 import { mediaUrl } from "@/lib/domain/view-models";
+import { getT } from "@/lib/i18n/server";
 
-/** Globale Suche (Command Palette). In-Memory über den gecachten Snapshot → schnell auch bei vielen Accounts. */
+/** Global search (command palette). In-memory over the cached snapshot → fast even with many accounts. */
 export async function GET(req: Request) {
   if (!(await getSession())) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const q = (new URL(req.url).searchParams.get("q") ?? "").slice(0, 100).trim();
   if (!q) return NextResponse.json({ accounts: [], persons: [], providers: [], categories: [] });
+  const t = await getT();
   try {
     const s = await getSnapshot();
     const sortBy = <T extends { name: string }>(arr: T[]) =>
@@ -23,12 +25,12 @@ export async function GET(req: Request) {
       .map((a) => ({
         id: a.id,
         name: a.name,
-        sub: [a.person?.name, a.loginEmail || a.username, a.archived ? "archiviert" : ""].filter(Boolean).join(" · "),
+        sub: [a.person?.name, a.loginEmail || a.username, a.archived ? t.search.archived : ""].filter(Boolean).join(" · "),
         provider: a.provider?.name ?? "",
       }));
     const persons = sortBy(s.persons.filter((p) => matches([p.name, ...p.emails, p.phone, p.relation], q)))
       .slice(0, 5)
-      .map((p) => ({ id: p.id, name: p.name, sub: `${p.accountIds.length} Accounts`, avatar: mediaUrl(p.avatar?.name) }));
+      .map((p) => ({ id: p.id, name: p.name, sub: t.search.accountCount(p.accountIds.length), avatar: mediaUrl(p.avatar?.name) }));
     const providers = sortBy(s.providers.filter((p) => matches([p.name, p.website, p.category?.name], q)))
       .slice(0, 5)
       .map((p) => ({ id: p.id, name: p.name, sub: p.category?.name ?? "" }));
@@ -37,6 +39,6 @@ export async function GET(req: Request) {
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon, color: c.color }));
     return NextResponse.json({ accounts, persons, providers, categories });
   } catch (e) {
-    return NextResponse.json({ error: e instanceof BaserowError ? e.userMessage : "Fehler" }, { status: 502 });
+    return NextResponse.json({ error: e instanceof BaserowError ? e.userMessageFor(t) : t.search.error }, { status: 502 });
   }
 }

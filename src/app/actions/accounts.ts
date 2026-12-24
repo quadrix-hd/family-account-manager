@@ -6,32 +6,35 @@ import { createRow, deleteRows, features, getSnapshot, listShares, updateRow, up
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import { accountSchema, fieldErrors, formToObject, idListSchema } from "@/lib/domain/validation";
 import type { ActionResult } from "@/lib/types";
+import { getT } from "@/lib/i18n/server";
 
 const rowId = (v: unknown) => z.number().int().positive().parse(v);
 
 export async function saveAccount(id: number | null, _prev: unknown, fd: FormData): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    const t = await getT();
     if (id !== null) rowId(id);
     const parsed = accountSchema.safeParse(formToObject(fd));
     if (!parsed.success)
-      return { ok: false, error: "Bitte die markierten Felder prüfen.", fieldErrors: fieldErrors(parsed.error) };
+      return { ok: false, error: t.errors.checkMarkedFields, fieldErrors: fieldErrors(parsed.error, t) };
     const patch: FieldPatch = { ...parsed.data };
     if (id) {
       await updateRow("accounts", id, patch);
-      return { ok: true, data: { id }, message: "Account gespeichert" };
+      return { ok: true, data: { id }, message: t.errors.actions.accountSaved };
     }
     const newId = await createRow("accounts", patch);
-    return { ok: true, data: { id: newId }, message: "Account angelegt" };
+    return { ok: true, data: { id: newId }, message: t.errors.actions.accountCreated };
   });
 }
 
 export async function duplicateAccount(id: number): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    const t = await getT();
     rowId(id);
     const a = (await getSnapshot()).accounts.find((x) => x.id === id);
-    if (!a) return { ok: false, error: "Account nicht gefunden" };
+    if (!a) return { ok: false, error: t.errors.accountNotFound };
     const newId = await createRow("accounts", {
-      name: `${a.name} (Kopie)`,
+      name: `${a.name} (${t.errors.actions.copySuffix})`,
       provider: a.provider?.id ?? null,
       person: a.person?.id ?? null,
       category: a.category?.id ?? null,
@@ -39,7 +42,7 @@ export async function duplicateAccount(id: number): Promise<ActionResult<{ id: n
       username: a.username,
       loginEmail: a.loginEmail,
       customerNumber: "",
-      // Geheimnisse werden nicht kopiert (an die Zeilen-ID gebunden) → Status nicht mitnehmen
+      // Secrets are not copied (bound to the row ID) → do not carry over the status
       passwordStatus: a.passwordStatus === "vault" ? null : a.passwordStatus,
       twoFactorStatus: a.twoFactorStatus,
       accountStatus: a.accountStatus,
@@ -47,28 +50,30 @@ export async function duplicateAccount(id: number): Promise<ActionResult<{ id: n
       passwordManagerRef: "",
       notes: a.notes,
     });
-    return { ok: true, data: { id: newId }, message: "Kopie erstellt" };
+    return { ok: true, data: { id: newId }, message: t.errors.actions.copyCreated };
   });
 }
 
 export async function setArchived(ids: number[], archived: boolean): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const list = idListSchema.parse(ids);
     await updateRows("accounts", list, { archived });
-    return { ok: true, message: archived ? `${list.length} archiviert` : `${list.length} wiederhergestellt` };
+    return { ok: true, message: archived ? t.errors.actions.archived(list.length) : t.errors.actions.restored(list.length) };
   });
 }
 
 export async function deleteAccounts(ids: number[]): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const list = idListSchema.parse(ids);
     await deleteRows("accounts", list);
-    // Aktive Freigabe-Links gelöschter Accounts widerrufen
+    // Revoke active share links of deleted accounts
     if (features().shares) {
       const affected = (await listShares()).filter((s) => s.active && s.accountRowId && list.includes(s.accountRowId));
       for (const s of affected) await updateShare(s.id, { revoked: true, ciphertext: "" });
     }
-    return { ok: true, message: list.length === 1 ? "Account gelöscht" : `${list.length} Accounts gelöscht` };
+    return { ok: true, message: t.errors.actions.accountsDeleted(list.length) };
   });
 }
 
@@ -85,10 +90,11 @@ const bulkSchema = z
 
 export async function bulkUpdateAccounts(ids: number[], patch: z.input<typeof bulkSchema>): Promise<ActionResult> {
   return guarded(async () => {
+    const t = await getT();
     const list = idListSchema.parse(ids);
     const p = bulkSchema.parse(patch);
-    if (!Object.keys(p).length) return { ok: false, error: "Keine Änderung gewählt" };
+    if (!Object.keys(p).length) return { ok: false, error: t.errors.noChangeSelected };
     await updateRows("accounts", list, p);
-    return { ok: true, message: `${list.length} Accounts aktualisiert` };
+    return { ok: true, message: t.errors.actions.accountsUpdated(list.length) };
   });
 }

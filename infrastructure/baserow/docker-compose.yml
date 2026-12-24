@@ -1,6 +1,6 @@
-# Baserow – offizielles All-in-One-Image mit externem PostgreSQL + Redis
-# (dokumentierte Variante "External services" aus https://baserow.io/docs/installation/install-with-docker)
-# Vorteil gegenüber eingebettetem Postgres: pg_dump-Backups im laufenden Betrieb, einfache Updates.
+# Baserow – official all-in-one image with external PostgreSQL + Redis
+# (documented "External services" variant from https://baserow.io/docs/installation/install-with-docker)
+# Advantage over embedded Postgres: online pg_dump backups, easy updates.
 name: baserow
 
 services:
@@ -19,9 +19,9 @@ services:
       REDIS_HOST: redis
       REDIS_PORT: 6379
       REDIS_PASSWORD: ${REDIS_PASSWORD}
-      # Interner Hostname, über den das Dashboard Baserow im Docker-Netz anspricht
+      # Internal hostname the dashboard uses to reach Baserow on the Docker network
       BASEROW_EXTRA_ALLOWED_HOSTS: baserow
-      # Optional: E-Mail-Versand (Passwort-Reset, Einladungen)
+      # Optional: sending email (password reset, invitations)
       EMAIL_SMTP: ${EMAIL_SMTP:-}
       EMAIL_SMTP_HOST: ${EMAIL_SMTP_HOST:-}
       EMAIL_SMTP_PORT: ${EMAIL_SMTP_PORT:-587}
@@ -30,7 +30,7 @@ services:
       EMAIL_SMTP_PASSWORD: ${EMAIL_SMTP_PASSWORD:-}
       FROM_EMAIL: ${FROM_EMAIL:-}
     ports:
-      # HTTP für den Reverse Proxy (TLS terminiert dort). Nur lokal/LAN binden!
+      # HTTP for the reverse proxy (TLS is terminated there). Bind to localhost/LAN only!
       - "${BASEROW_BIND:-127.0.0.1}:${BASEROW_PORT:-8080}:80"
     volumes:
       - baserow_data:/baserow/data
@@ -88,8 +88,8 @@ volumes:
   pg_data:
 
 networks:
-  # Postgres/Redis nur intern erreichbar
+  # Postgres/Redis reachable internally only
   internal:
-  # Gemeinsames Netz mit dem Dashboard (einmalig anlegen: docker network create baserow-shared)
+  # Network shared with the dashboard (create once: docker network create baserow-shared)
   baserow-shared:
     external: true

@@ -5,16 +5,21 @@ import { AccountIcon, ScoreRing } from "@/components/account-bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EntityAvatar } from "@/components/entity-avatar";
-import { ISSUE_KEYS, ISSUE_LABELS } from "@/lib/domain/completeness";
+import { ISSUE_KEYS } from "@/lib/domain/completeness";
+import { getT } from "@/lib/i18n/server";
 import { loadAccountRows } from "@/lib/domain/view-models";
 import { appConfig } from "@/lib/env";
 import { cn } from "@/lib/utils";
 import type { IssueKey } from "@/lib/types";
 
-export const metadata = { title: "Unvollständige Accounts" };
+export async function generateMetadata() {
+  const t = await getT();
+  return { title: t.incomplete.title };
+}
 
 export default async function IncompletePage({ searchParams }: { searchParams: Promise<{ issue?: string; person?: string }> }) {
-  const [{ snap, rows }, sp] = await Promise.all([loadAccountRows(), searchParams]);
+  const [{ snap, rows }, sp, t] = await Promise.all([loadAccountRows(), searchParams, getT()]);
+  const m = t.incomplete;
   const active = rows.filter((r) => !r.archived && r.issues.length);
   const enabled = ISSUE_KEYS.filter((k) => !appConfig.disabledChecks.includes(k));
   const issue = enabled.includes(sp.issue as IssueKey) ? (sp.issue as IssueKey) : null;
@@ -34,34 +39,34 @@ export default async function IncompletePage({ searchParams }: { searchParams: P
 
   return (
     <>
-      <PageHeader title="Unvollständige Accounts" description="Automatisch erkannte Lücken in der Dokumentation – die mit den meisten fehlenden Infos zuerst." />
+      <PageHeader title={m.title} description={m.description} />
       {active.length === 0 ? (
-        <EmptyState icon={PartyPopper} title="Alles vollständig!" description="Für alle aktiven Accounts sind die wichtigen Informationen hinterlegt." />
+        <EmptyState icon={PartyPopper} title={m.allCompleteTitle} description={m.allCompleteDescription} />
       ) : (
         <>
           <div className="mb-3 flex flex-wrap gap-2">
             <Link href={href({ issue: null })} className={cn(chip, !issue && "border-primary/50 bg-primary/10 text-foreground")}>
-              Alle <span className="tabular text-muted-foreground">{active.filter((a) => !person || a.person?.id === person).length}</span>
+              {t.common.all} <span className="tabular text-muted-foreground">{active.filter((a) => !person || a.person?.id === person).length}</span>
             </Link>
             {enabled.map((k) => {
               const n = active.filter((a) => a.issues.includes(k) && (!person || a.person?.id === person)).length;
               return (
                 <Link key={k} href={href({ issue: k })} className={cn(chip, issue === k && "border-primary/50 bg-primary/10 text-foreground", !n && "opacity-50")}>
-                  {ISSUE_LABELS[k]} <span className="tabular text-muted-foreground">{n}</span>
+                  {m.issues[k]} <span className="tabular text-muted-foreground">{n}</span>
                 </Link>
               );
             })}
           </div>
           <div className="mb-5 flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-xs text-muted-foreground">Person:</span>
-            <Link href={href({ person: null })} className={cn("rounded-md px-2 py-1 text-xs", !person ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>Alle</Link>
+            <span className="mr-1 text-xs text-muted-foreground">{m.personFilter}</span>
+            <Link href={href({ person: null })} className={cn("rounded-md px-2 py-1 text-xs", !person ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>{t.common.all}</Link>
             {snap.persons.map((p) => (
               <Link key={p.id} href={href({ person: p.id })} className={cn("rounded-md px-2 py-1 text-xs", person === p.id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>{p.name}</Link>
             ))}
           </div>
 
           {list.length === 0 ? (
-            <EmptyState icon={CircleCheck} title="Keine Treffer" description="Für diese Auswahl ist alles vollständig." />
+            <EmptyState icon={CircleCheck} title={m.noResultsTitle} description={m.noResultsDescription} />
           ) : (
             <div className="grid gap-2">
               {list.map((a, i) => (
@@ -71,17 +76,17 @@ export default async function IncompletePage({ searchParams }: { searchParams: P
                     <div className="min-w-0">
                       <div className="truncate font-medium hover:text-primary">{a.name}</div>
                       <div className="flex items-center gap-1.5 truncate text-xs text-muted-foreground">
-                        {a.person ? <><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" />{a.person.name}</> : "Ohne Person"}
+                        {a.person ? <><EntityAvatar name={a.person.name} src={a.personAvatar} size="xs" />{a.person.name}</> : m.noPerson}
                         {a.provider ? ` · ${a.provider.name}` : ""}
                       </div>
                     </div>
                   </Link>
                   <div className="flex flex-wrap gap-1.5 sm:max-w-[50%] sm:justify-end">
-                    {a.issues.map((k) => <Badge key={k} tone={k === issue ? "danger" : "warning"}>{ISSUE_LABELS[k]}</Badge>)}
+                    {a.issues.map((k) => <Badge key={k} tone={k === issue ? "danger" : "warning"}>{m.issues[k]}</Badge>)}
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular"><ScoreRing score={a.score} size={22} />{a.score}%</span>
-                    <Button asChild size="sm" variant="outline"><Link href={`/accounts/${a.id}/edit`}><Pencil />Ergänzen</Link></Button>
+                    <Button asChild size="sm" variant="outline"><Link href={`/accounts/${a.id}/edit`}><Pencil />{m.fillIn}</Link></Button>
                   </div>
                 </div>
               ))}

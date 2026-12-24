@@ -6,22 +6,27 @@ import { getShareRaw } from "@/lib/baserow/repository";
 import { parseShareSlug } from "@/lib/domain/share";
 import { hit } from "@/lib/auth/rate-limit";
 import { clientIp } from "@/lib/auth/session";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = {
-  title: "Geteilte Zugangsdaten",
-  robots: { index: false, follow: false, nocache: true },
-  // Keine Vorschau-Inhalte für Messenger
-  openGraph: { title: "Geteilte Zugangsdaten", description: "Ende-zu-Ende-verschlüsselt" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return {
+    title: t.publicShare.metaTitle,
+    robots: { index: false, follow: false, nocache: true },
+    // No preview content for messengers
+    openGraph: { title: t.publicShare.metaTitle, description: t.publicShare.metaDescription },
+  };
+}
 
 /**
- * ÖFFENTLICHE Seite. Zeigt beim Aufruf nur, OB der Link gültig ist – ohne einen Aufruf zu zählen.
- * Erst der Klick auf „Anzeigen“ holt den Chiffretext (POST /api/share/open).
+ * PUBLIC page. On load it only shows WHETHER the link is valid – without counting a view.
+ * Only clicking "Show" fetches the ciphertext (POST /api/share/open).
  */
 export default async function SharePage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const p = parseShareSlug(slug);
+  const t = await getT();
   let state: { valid: boolean; hasPassphrase: boolean; expiresAt: string | null; remaining: number | null } = {
     valid: false, hasPassphrase: false, expiresAt: null, remaining: null,
   };
@@ -38,7 +43,7 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
           remaining: raw.share.maxViews === null ? null : raw.share.maxViews - raw.share.views,
         };
     } catch {
-      /* ungültig */
+      /* invalid */
     }
   }
   return (
@@ -54,7 +59,7 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
         </div>
         <ShareView slug={slug} {...state} />
         <p className="mt-6 text-center text-xs leading-relaxed text-muted-foreground">
-          Ende-zu-Ende-verschlüsselt. Der Schlüssel steht nur im Link und wird nie an den Server gesendet.
+          {t.publicShare.footer}
         </p>
       </div>
     </div>

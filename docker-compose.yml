@@ -1,6 +1,6 @@
 # Family Account Manager – Dashboard
-# Unabhängig vom Baserow-Stack: Verbindung nur über das gemeinsame Docker-Netzwerk
-# "baserow-shared" (einmalig: docker network create baserow-shared) bzw. über BASEROW_URL.
+# Independent of the Baserow stack: connected only via the shared Docker network
+# "baserow-shared" (once: docker network create baserow-shared) or via BASEROW_URL.
 name: family-account-manager
 
 services:
@@ -13,7 +13,7 @@ services:
     environment:
       TZ: ${TZ:-Europe/Berlin}
     ports:
-      # Standard nur lokal erreichbar – der Reverse Proxy greift darauf zu.
+      # Reachable locally only by default – the reverse proxy connects to it.
       - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-3000}:3000"
     networks:
       - baserow-shared

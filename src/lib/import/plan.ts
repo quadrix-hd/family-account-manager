@@ -10,11 +10,14 @@ export type ProviderRef =
   | { kind: "new"; key: string; name: string; website: string; loginUrl: string; categoryName: string }
   | { kind: "none" };
 
+/** Why a row is skipped or only gets credentials (text via t.importer.reasons) */
+export type PlanReason = "app" | "duplicateInFile" | "existsAddSecret" | "exists" | "createdPending";
+
 export type PlanRow = {
   key: string;
   include: boolean;
   action: "create" | "addSecret" | "skip";
-  reason?: string;
+  reason?: PlanReason;
   name: string;
   provider: ProviderRef;
   categoryId: number | null;
@@ -30,7 +33,7 @@ export type PlanRow = {
 
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
-/** Erste URL einer Zelle (Bitwarden kann mehrere, komma-/zeilengetrennt enthalten) */
+/** First URL of a cell (Bitwarden can contain several, separated by commas/newlines) */
 function firstUrl(raw: string): string {
   return raw.trim().split(/[\s,]+/)[0] ?? "";
 }
@@ -46,14 +49,22 @@ function parseUrl(raw: string): URL | null {
   }
 }
 
-/** Login-URL ohne Query/Fragment (können Tokens enthalten), mit Port und Pfad */
+/** Login URL without query/fragment (may contain tokens), with port and path */
 function cleanUrl(u: URL): string {
   return u.origin + (u.pathname === "/" ? "" : u.pathname);
 }
 
 export function buildPlan(
   records: ImportRecord[],
-  ctx: { providers: ExistingProvider[]; accounts: ExistingAccount[]; categories: CategoryOpt[]; personId: number | null; personName: string },
+  ctx: {
+    providers: ExistingProvider[];
+    accounts: ExistingAccount[];
+    categories: CategoryOpt[];
+    personId: number | null;
+    personName: string;
+    /** Account name used when neither provider, title nor host is known (localized "Unknown") */
+    unknownName: string;
+  },
 ): PlanRow[] {
   const providerByDomain = new Map<string, ExistingProvider>();
   for (const p of ctx.providers)
@@ -73,7 +84,7 @@ export function buildPlan(
     let provider: ProviderRef = { kind: "none" };
     let catalog: CatalogEntry | undefined;
     if (host && parsed) {
-      // Selfhosted/IPs: voller Host inkl. Port als Schlüssel (192.168.178.1:8006 ≠ 192.168.178.20)
+      // Self-hosted/IPs: full host incl. port as key (192.168.178.1:8006 ≠ 192.168.178.20)
       const reg = priv ? parsed.host.toLowerCase() : registrableDomain(host);
       catalog = priv ? undefined : findCatalogByHost(host);
       const unknownKey = priv ? parsed.host.toLowerCase() : host.toLowerCase().replace(/^www\./, "");
@@ -84,7 +95,7 @@ export function buildPlan(
         (priv ? undefined : providerByName.get(nameFromDomain(host).toLowerCase()));
       if (existing) provider = { kind: "existing", id: existing.id, name: existing.name };
       else {
-        // Unbekannte Dienste: Subdomains getrennt halten (vault.example.de ≠ git.example.de)
+        // Unknown services: keep subdomains separate (vault.example.de ≠ git.example.de)
         const key = catalog ? `cat:${catalog.name}` : `host:${unknownKey}`;
         const isApex = !priv && unknownKey === registrableDomain(host);
         if (!newProviders.has(key))
@@ -102,39 +113,39 @@ export function buildPlan(
     const login = r.username.trim();
     const loginEmail = EMAIL_RE.test(login) ? login : "";
     const username = loginEmail ? "" : login;
-    const providerName = provider.kind === "none" ? r.title || host || "Unbekannt" : provider.name;
+    const providerName = provider.kind === "none" ? r.title || host || ctx.unknownName : provider.name;
     const existingProv = provider.kind === "existing" ? ctx.providers.find((p) => p.id === provider.id) : undefined;
     const categoryId =
       existingProv?.categoryId ??
       (provider.kind === "new" && provider.categoryName ? matchCategory(ctx.categories, provider.categoryName)?.id ?? null : null);
 
-    // Duplikat: gleicher Anbieter (oder Name) + gleicher Login
+    // Duplicate: same provider (or name) + same login
     const lc = login.toLowerCase();
     const dup = ctx.accounts.find(
       (a) =>
         (provider.kind === "existing" ? a.providerId === provider.id : a.name.toLowerCase().includes(providerName.toLowerCase())) &&
         lc && (a.loginEmail.toLowerCase() === lc || a.username.toLowerCase() === lc),
     );
-    // Duplikat in der Datei nur bei gleichem Anbieter UND gleichem (nicht leerem) Login
+    // Duplicate within the file only for the same provider AND same (non-empty) login
     const sig = `${providerName.toLowerCase()}|${lc}`;
     const dupInFile = !!lc && seen.has(sig);
     if (lc) seen.add(sig);
 
     let action: PlanRow["action"] = "create";
-    let reason: string | undefined;
+    let reason: PlanReason | undefined;
     if (isApp) {
       action = "skip";
-      reason = "App-Eintrag (android://)";
+      reason = "app";
     } else if (dupInFile) {
       action = "skip";
-      reason = "Doppelt in der Datei";
+      reason = "duplicateInFile";
     } else if (dup) {
       if (r.password && !dup.hasSecret) {
         action = "addSecret";
-        reason = "Existiert – Passwort wird ergänzt";
+        reason = "existsAddSecret";
       } else {
         action = "skip";
-        reason = "Existiert bereits";
+        reason = "exists";
       }
     }
     return {
@@ -147,7 +158,7 @@ export function buildPlan(
       categoryId,
       loginEmail,
       username,
-      // Ursprüngliche Login-URL behalten (Pfad/Port), außer sie entspricht ohnehin der des Anbieters
+      // Keep the original login URL (path/port) unless it equals the provider's anyway
       loginUrl: parsed && cleanUrl(parsed) !== (provider.kind === "new" ? provider.loginUrl || provider.website : "") ? cleanUrl(parsed) : "",
       password: r.password,
       totp: r.totp,
@@ -157,7 +168,7 @@ export function buildPlan(
     };
   });
 
-  // Mehrere Accounts beim selben Anbieter: Namen eindeutig machen
+  // Several accounts with the same provider: make names unique
   const counts = new Map<string, number>();
   for (const r of rows) if (r.action === "create") counts.set(r.name, (counts.get(r.name) ?? 0) + 1);
   for (const r of rows) if (r.action === "create" && (counts.get(r.name) ?? 0) > 1) r.name = `${r.name} (${r.loginEmail || r.username || r.key})`;

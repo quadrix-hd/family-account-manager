@@ -1,7 +1,8 @@
-## Was ändert sich?
+## What changes?
 
-## Checkliste
-- [ ] `npm run lint` und `npm run typecheck` laufen sauber
-- [ ] `npm run build` funktioniert
-- [ ] Bei Schema-Änderungen: `schema/baserow-schema.json` angepasst und `setup-baserow.mjs --no-token` getestet
-- [ ] CHANGELOG ergänzt
+## Checklist
+- [ ] `npm run lint` and `npm run typecheck` pass
+- [ ] `npm run build` succeeds
+- [ ] New UI texts added in both languages (`src/lib/i18n/messages/`)
+- [ ] Schema changes: `schema/baserow-schema.json` updated (`name` and `name_en`) and `setup-baserow.mjs --no-token` tested
+- [ ] CHANGELOG updated

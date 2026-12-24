@@ -3,8 +3,8 @@ import { getSession } from "@/lib/auth/session";
 import { baserow } from "@/lib/baserow/client";
 
 /**
- * Authentifizierter Bild-Proxy für Baserow-Uploads (Avatare, Logos).
- * Der Browser muss Baserow so nicht direkt erreichen können.
+ * Authenticated image proxy for Baserow uploads (avatars, logos).
+ * This way the browser does not need direct access to Baserow.
  */
 export async function GET(_req: Request, ctx: RouteContext<"/api/media/[name]">) {
   if (!(await getSession())) return new NextResponse(null, { status: 401 });

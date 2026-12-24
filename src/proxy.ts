@@ -2,15 +2,15 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session-token";
 
 /**
- * Erste Verteidigungslinie: Ohne gültige Session gibt es nur /login und /api/health.
- * (Seiten, Server Actions und API-Routen prüfen zusätzlich selbst – Defense in Depth.)
+ * First line of defence: without a valid session only /login and /api/health are reachable.
+ * (Pages, Server Actions and API routes additionally check themselves – defence in depth.)
  */
 const PUBLIC = ["/login", "/api/health", "/s", "/api/share/open"];
 
 /**
- * CSP mit Nonce pro Anfrage: Nur Skripte mit dieser Nonce (und von ihnen nachgeladene) laufen.
- * Eingeschleuste Inline-Skripte werden blockiert. 'wasm-unsafe-eval' braucht Argon2 (WebAssembly),
- * connect-src 'self' verhindert Datenabfluss per fetch an fremde Server.
+ * CSP with a per-request nonce: only scripts with this nonce (and those they load) run.
+ * Injected inline scripts are blocked. 'wasm-unsafe-eval' is needed by Argon2 (WebAssembly),
+ * connect-src 'self' prevents data exfiltration via fetch to foreign servers.
  */
 function buildCsp(nonce: string) {
   const dev = process.env.NODE_ENV === "development";
@@ -46,9 +46,9 @@ export async function proxy(req: NextRequest) {
   const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const session = await verifySessionToken(req.cookies.get(SESSION_COOKIE)?.value);
 
-  // Server Actions laufen unter JEDEM Seitenpfad (Header "Next-Action"). Öffentliche Pfade, die
-  // z. B. Pangolin ohne SSO durchlässt (/s/*), dürfen deshalb nur lesen – sonst wäre die
-  // Login-Action von außen am SSO vorbei erreichbar.
+  // Server Actions run under EVERY page path (header "Next-Action"). Public paths that e.g.
+  // Pangolin lets through without SSO (/s/*) may therefore only read – otherwise the
+  // login action would be reachable from outside, bypassing SSO.
   const isAction = req.headers.has("next-action");
   const readOnlyPublic = isPublic && pathname !== "/login" && pathname !== "/api/share/open";
   if (readOnlyPublic && (isAction || !["GET", "HEAD"].includes(req.method))) {
@@ -65,8 +65,8 @@ export async function proxy(req: NextRequest) {
     url.search = pathname !== "/" ? `?next=${encodeURIComponent(pathname + search)}` : "";
     return NextResponse.redirect(url);
   }
-  // Kein Redirect /login → / hier: Das JWT kann gültig, die Sitzung serverseitig aber widerrufen sein
-  // (z. B. nach Neustart). Die Login-Seite prüft das selbst – sonst entstünde eine Redirect-Schleife.
+  // No redirect /login → / here: the JWT can be valid while the session is revoked server-side
+  // (e.g. after a restart). The login page checks this itself – otherwise a redirect loop would occur.
   return withCsp(req);
 }
 

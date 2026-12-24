@@ -2,7 +2,7 @@ import "server-only";
 import { fieldName as fn, optionKey, type TableKey } from "./schema";
 import type { Account, Category, FileRef, Person, Provider, Ref, Share } from "@/lib/types";
 
-/** Rohe Baserow-Zeile mit user_field_names=true */
+/** Raw Baserow row with user_field_names=true */
 export type RawRow = { id: number } & Record<string, unknown>;
 
 const str = (v: unknown): string => (typeof v === "string" ? v : v == null ? "" : String(v));
