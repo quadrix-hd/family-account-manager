@@ -91,7 +91,7 @@ export const providerSchema = z.object({
   notes: optionalText(10000),
 });
 
-export const idListSchema = z.array(z.coerce.number().int().positive()).min(1).max(1000);
+export const idListSchema = z.array(z.coerce.number().int().positive()).min(1, "Nichts ausgewählt").max(5000, "Maximal 5000 Einträge auf einmal");
 
 export function formToObject(fd: FormData): Record<string, string> {
   const o: Record<string, string> = {};

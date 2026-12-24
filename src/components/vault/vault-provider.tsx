@@ -104,7 +104,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const ensureUnlocked = useCallback(async () => {
     if (keyRef.current) return true;
     let current = status;
-    if (current === "loading") {
+    if (current === "loading" || current === "error") {
       // Status noch nicht geladen (Klick direkt nach Seitenaufruf): jetzt laden statt ignorieren
       const r = await getVaultState();
       if (r.ok && r.data) {
@@ -113,7 +113,11 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
         setStatus(current);
       } else current = "error";
     }
-    if (current === "disabled" || current === "error") {
+    if (current === "error") {
+      toast.error("Tresor-Status konnte nicht geladen werden – ist Baserow erreichbar? Bitte erneut versuchen.");
+      return false;
+    }
+    if (current === "disabled") {
       toast.error("Tresor ist nicht eingerichtet (siehe Einstellungen).");
       return false;
     }

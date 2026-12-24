@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2.0
+
+**Sicherheit (Review mit drei Prüfern)**
+- Server Actions (z. B. Login) waren über die öffentlichen Pfade `/s/*` erreichbar – damit am vorgeschalteten SSO vorbei. Der Proxy blockt dort jetzt alles außer GET bzw. dem Share-Endpunkt
+- Login-Sperre ließ sich mit parallelen Anfragen umgehen (17 von 40 kamen durch). Jetzt: Fehlversuch wird vor der Prüfung gezählt, eine Anfrage pro IP gleichzeitig, max. 2 Passwort-Hashes parallel
+- Open Redirect nach dem Login (`?next=/%09/evil.com`) geschlossen
+- Content-Security-Policy mit Nonce pro Anfrage: eingeschleuste Inline-Skripte laufen nicht mehr
+- Tresor-Parameter (Argon2) serverseitig begrenzt, IDs in allen Actions geprüft
+- Beim Löschen eines Accounts werden aktive Freigaben widerrufen; Duplikate übernehmen den Status „Im Tresor gespeichert“ nicht mehr
+
+**Behoben**
+- Import: Bei Teilfehlern entstanden beim erneuten Versuch Duplikate; lokale Adressen (IP/Port, `.local`) wurden falsch zusammengefasst; übersprungene Zeilen lassen sich manuell übernehmen; große Dateien werden seitenweise angezeigt
+- Vollständigkeit: „Login“ zählt jetzt E-Mail **oder** Benutzername; Passwort gilt als vorhanden, wenn es im Tresor liegt; Login-URL fällt auf die des Anbieters zurück (`COMPLETENESS_IGNORE`: `email`/`username` werden automatisch als `login` behandelt)
+- Formular: Fehler beim Speichern der Zugangsdaten bleiben sichtbar, erneutes Speichern legt keinen zweiten Account an; ungültiges 2FA-Secret blockiert das Speichern
+- Freigabe-Dialog, Tresor-Status bei Verbindungsfehler, Account-Namen als echte Links, Checkboxen auf Touch-Geräten sichtbar
+
+**Backup/Restore**
+- `backup.sh`/`restore.sh` finden das Datenverzeichnis über den Container (Volume-Name egal), sichern zusätzlich die Compose-Datei und verweigern unverschlüsselte Backups ohne `ALLOW_PLAINTEXT=1`
+- Restore fragt bei abweichendem `SECRET_KEY` nach und bricht bei harmlosen `pg_restore`-Warnungen nicht mehr ab
+- Skripte gehören ins Baserow-Verzeichnis (z. B. `/opt/baserow`), siehe docs/03
+
+**Sonstiges**
+- `seed-providers.mjs` ist im Image enthalten
+- Doku: Port-Freigabe/Firewall, Caddy-Ausnahmen für Freigabe-Links, Upload-Limit für nginx, Serverumzug überarbeitet
+
 ## 1.1.1
 
 **Behoben (Review)**
@@ -11,7 +36,7 @@
 - Öffentliche Seite verrutschte auf schmalen Handys
 
 **Härtung**
-- Content-Security-Policy mit `connect-src 'self'`: Eingeschleuster Code kann entschlüsselte Daten nicht an fremde Server senden
+- Content-Security-Policy mit `connect-src 'self'` (erschwert das Abfließen von Daten an fremde Server)
 - HSTS-Header
 - Rate-Limit auch beim Aufruf der öffentlichen Freigabe-Seite
 - Setup-Skript: Fallback, falls eine Baserow-Version Feldoptionen nicht kennt

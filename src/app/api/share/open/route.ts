@@ -10,7 +10,8 @@ import { parseShareSlug } from "@/lib/domain/share";
  * Bewusst POST (nicht beim bloßen Seitenaufruf), damit Link-Vorschauen von Messengern
  * keine Einmal-Links "verbrauchen". Der Server kann den Inhalt nicht entschlüsseln.
  */
-const INVALID = NextResponse.json({ error: "invalid" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+// Fabrik statt geteiltem Objekt: ein Response-Body kann nur einmal gelesen werden
+const invalid = () => NextResponse.json({ error: "invalid" }, { status: 404, headers: { "Cache-Control": "no-store" } });
 
 const locks = new Map<number, Promise<unknown>>();
 async function withLock<T>(id: number, fn: () => Promise<T>): Promise<T> {
@@ -31,18 +32,18 @@ export async function POST(req: Request) {
   try {
     slug = String(((await req.json()) as { slug?: unknown }).slug ?? "");
   } catch {
-    return INVALID;
+    return invalid();
   }
   const p = parseShareSlug(slug);
-  if (!p) return INVALID;
+  if (!p) return invalid();
 
   try {
     return await withLock(p.id, async () => {
       const raw = await getShareRaw(p.id);
-      if (!raw) return INVALID;
+      if (!raw) return invalid();
       const a = Buffer.from(raw.share.token), b = Buffer.from(p.token);
-      if (a.length !== b.length || !timingSafeEqual(a, b)) return INVALID;
-      if (!raw.share.active || !raw.ciphertext) return INVALID;
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return invalid();
+      if (!raw.share.active || !raw.ciphertext) return invalid();
 
       const views = raw.share.views + 1;
       const exhausted = raw.share.maxViews !== null && views >= raw.share.maxViews;

@@ -148,9 +148,11 @@ export async function createRow(t: TableKey, patch: FieldPatch): Promise<number>
 export async function createRows(t: TableKey, patches: FieldPatch[]): Promise<number[]> {
   if (!patches.length) return [];
   const payloads = await Promise.all(patches.map((p) => toPayload(t, p)));
-  const ids = await baserow.batchCreate(tableId(t), payloads);
-  invalidate();
-  return ids;
+  try {
+    return await baserow.batchCreate(tableId(t), payloads);
+  } finally {
+    invalidate(); // auch bei Teilfehlern (z. B. nach dem ersten 200er-Block) Cache verwerfen
+  }
 }
 
 export async function updateRow(t: TableKey, id: number, patch: FieldPatch): Promise<void> {
@@ -161,15 +163,21 @@ export async function updateRow(t: TableKey, id: number, patch: FieldPatch): Pro
 export async function updateRows(t: TableKey, ids: number[], patch: FieldPatch): Promise<void> {
   if (!ids.length) return;
   const payload = await toPayload(t, patch);
-  await baserow.batchUpdate(tableId(t), ids.map((id) => ({ id, ...payload })));
-  invalidate();
+  try {
+    await baserow.batchUpdate(tableId(t), ids.map((id) => ({ id, ...payload })));
+  } finally {
+    invalidate();
+  }
 }
 
 export async function deleteRows(t: TableKey, ids: number[]): Promise<void> {
   if (!ids.length) return;
-  if (ids.length === 1) await baserow.deleteRow(tableId(t), ids[0]);
-  else await baserow.batchDelete(tableId(t), ids);
-  invalidate();
+  try {
+    if (ids.length === 1) await baserow.deleteRow(tableId(t), ids[0]);
+    else await baserow.batchDelete(tableId(t), ids);
+  } finally {
+    invalidate();
+  }
 }
 
 export async function uploadImage(file: File): Promise<{ name: string }> {
@@ -230,6 +238,9 @@ export async function createShare(patch: FieldPatch): Promise<number> {
 /** Verschiedene verschlüsselte Umschläge je Account in einem Rutsch speichern */
 export async function updateSecrets(items: { id: number; secret: string }[]) {
   const f = fieldName("accounts", "secret");
-  await baserow.batchUpdate(tableId("accounts"), items.map((i) => ({ id: i.id, [f]: i.secret })));
-  invalidate();
+  try {
+    await baserow.batchUpdate(tableId("accounts"), items.map((i) => ({ id: i.id, [f]: i.secret })));
+  } finally {
+    invalidate();
+  }
 }

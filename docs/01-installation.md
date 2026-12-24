@@ -15,8 +15,7 @@ docker version && docker compose version
 ## 2. Projekt ablegen
 
 ```bash
-sudo mkdir -p /opt/family-account-manager && sudo chown $USER: /opt/family-account-manager
-# ZIP entpacken bzw. Repo klonen nach /opt/family-account-manager
+sudo git clone https://github.com/quadrix-hd/family-account-manager.git /opt/family-account-manager
 cd /opt/family-account-manager
 ```
 
@@ -43,7 +42,7 @@ In `.env` setzen:
 | `SECRET_KEY` | `openssl rand -hex 32` – **nie ändern, mitsichern** |
 | `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
 | `REDIS_PASSWORD` | `openssl rand -hex 24` |
-| `BASEROW_BIND` / `BASEROW_PORT` | Standard `127.0.0.1:8080`. Läuft der Reverse Proxy auf einem anderen Host, die LAN-IP des Servers eintragen. |
+| `BASEROW_BIND` / `BASEROW_PORT` | Standard `127.0.0.1:8080`. Läuft der Reverse Proxy auf einem anderen Host, die LAN-IP des Servers eintragen und per Firewall nur den Proxy (z. B. Newt) zulassen. |
 
 ```bash
 docker compose up -d
@@ -77,17 +76,26 @@ Die ausgegebenen Zeilen `ADMIN_PASSWORD_HASH=…` und `SESSION_SECRET=…` in di
 docker compose run --rm -it dashboard node scripts/setup-baserow.mjs
 ```
 
-Das Skript fragt nach Baserow-E-Mail und -Passwort (werden nicht gespeichert) und legt Datenbank, vier Tabellen, alle Felder, Relationen, Select-Optionen und die Standard-Kategorien an. Außerdem erzeugt es einen **auf diese Datenbank beschränkten Token**. Am Ende gibt es diese Werte aus:
+Das Skript fragt nach Baserow-E-Mail und -Passwort (werden nicht gespeichert) und legt Datenbank, sechs Tabellen, alle Felder, Relationen, Select-Optionen und die Standard-Kategorien an. Außerdem erzeugt es einen **auf diese Datenbank beschränkten Token**. Am Ende gibt es diese Werte aus:
 
 ```
 BASEROW_ACCOUNTS_TABLE_ID=…
 BASEROW_PERSONS_TABLE_ID=…
 BASEROW_CATEGORIES_TABLE_ID=…
 BASEROW_PROVIDERS_TABLE_ID=…
+BASEROW_SHARES_TABLE_ID=…
+BASEROW_SYSTEM_TABLE_ID=…
 BASEROW_API_TOKEN=…
 ```
 
-→ in die `.env` des Dashboards eintragen. `BASEROW_URL` bleibt `http://baserow` (interner Name im Netz `baserow-shared`).
+→ in die `.env` des Dashboards eintragen. `BASEROW_URL` bleibt `http://baserow` (interner Name im Netz `baserow-shared`). Zusätzlich setzen:
+
+```env
+PUBLIC_URL=https://accounts.example.com   # öffentliche Adresse – für Freigabe-Links
+TRUST_PROXY_HOPS=1                        # Anzahl Reverse Proxys davor (Pangolin = 1)
+```
+
+Optional über 180 gängige Anbieter anlegen: `docker compose run --rm dashboard node scripts/seed-providers.mjs`
 
 Details, manuelle Einrichtung und Erklärungen: [02 – Baserow-Einrichtung](02-baserow-einrichtung.md).
 
@@ -116,8 +124,8 @@ Beispiele für Pangolin, Caddy und Nginx Proxy Manager: [04](04-reverse-proxy-ne
 
 ```bash
 cd /opt/family-account-manager/infrastructure/baserow
-./backup.sh            # Test
-crontab -e             # 15 3 * * * cd /opt/family-account-manager/infrastructure/baserow && ./backup.sh >> backup.log 2>&1
+BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # Test (Schlüssel: age-keygen -o ~/age-key.txt)
+crontab -e             # 15 3 * * * cd /opt/family-account-manager/infrastructure/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh >> backup.log 2>&1
 ```
 
 Details und Verschlüsselung: [03 – Backup & Wartung](03-backup-wartung.md).

@@ -18,6 +18,10 @@ const CATALOG = [{"name": "Google / Gmail","website": "https://google.com","logi
 const args = process.argv.slice(2);
 const DRY = args.includes("--dry-run");
 const onlyIdx = args.indexOf("--only");
+if (onlyIdx >= 0 && !args[onlyIdx + 1]) {
+  console.error('--only braucht Kategorien, z. B. --only "Banken,Streaming"');
+  process.exit(1);
+}
 const only = onlyIdx >= 0 ? args[onlyIdx + 1].split(",").map((s) => s.trim().toLowerCase()) : null;
 
 const URL_ = (process.env.BASEROW_URL || "").replace(/\/+$/, "");

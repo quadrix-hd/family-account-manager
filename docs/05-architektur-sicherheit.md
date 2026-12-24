@@ -29,13 +29,13 @@
 | **Baserow als einzige Datenquelle** | Daten sind auch ohne Dashboard in Baserow sichtbar und editierbar (CSV-Import/Export, Ansichten, Formulare). Das Dashboard hält keinen eigenen Zustand. |
 | **Schema als JSON** (`schema/baserow-schema.json`) | Setup-Skript, Mapper und Schema-Prüfung nutzen dieselbe Definition. Feldnamen ändern heißt: eine Datei ändern. |
 | **Setup-Skript per API** | Tabellen/Felder/Relationen/Select-Optionen/Token automatisch und idempotent. Ohne npm-Abhängigkeiten, läuft auch im Container. |
-| **Snapshot-Cache im Server** | Familiendaten sind klein. Alle vier Tabellen werden gebündelt geladen (200er-Seiten), `CACHE_TTL_SECONDS` lang gehalten und nach jedem Schreibvorgang verworfen. Suche, Filter und Statistiken laufen im Speicher, das bleibt auch bei tausenden Accounts flott. Parallele Requests teilen sich einen Ladevorgang. |
+| **Snapshot-Cache im Server** | Familiendaten sind klein. Alle Stammdaten-Tabellen werden gebündelt geladen (200er-Seiten), `CACHE_TTL_SECONDS` lang gehalten und nach jedem Schreibvorgang verworfen. Suche, Filter und Statistiken laufen im Speicher, das bleibt auch bei tausenden Accounts flott. Parallele Requests teilen sich einen Ladevorgang. |
 | **Kein `cacheComponents`** | Next 16 aktiviert Cache Components standardmäßig. Für eine komplett authentifizierte, dynamische Admin-App bringt das nur Komplexität. Caching passiert gezielt im Repository. |
 | **Server Actions statt eigener REST-API** | Weniger Angriffsfläche und Code. Next.js prüft Origin/Host bei Actions (CSRF-Schutz). Jede Action prüft zusätzlich die Session. |
 | **Select-Werte als Text, IDs intern** | Die App arbeitet mit lesbaren Werten (`"Aktiv"`). Das Repository mappt auf Baserow-Option-IDs und lädt die Feldmetadaten bei Bedarf nach. |
 | **Link-Felder einfach** | „Person“, „Anbieter“, „Kategorie“ sind in Baserow Links. Die App behandelt sie als 1:1 (erster Link) und stellt beim Setup „keine Mehrfach-Links“ ein, sofern die Baserow-Version das unterstützt. |
 | **Archivieren statt Löschen** | Boolean-Feld „Archiviert“. Archivierte Accounts fallen aus Statistiken und Listen, bleiben aber erhalten. Löschen geht trotzdem (Baserow-Papierkorb 72 h). |
-| **Vollständigkeit als Regeln** | `lib/domain/completeness.ts`, pure Functions. Per `COMPLETENESS_IGNORE` lassen sich einzelne Prüfungen abschalten (z. B. „Benutzername“, wenn meist per E-Mail eingeloggt wird). Login-URL gilt auch als vorhanden, wenn der Anbieter eine hat. |
+| **Vollständigkeit als Regeln** | `lib/domain/completeness.ts`, pure Functions. Per `COMPLETENESS_IGNORE` lassen sich einzelne Prüfungen abschalten (z. B. „Recovery“). Login-URL gilt auch als vorhanden, wenn der Anbieter eine hat. |
 | **UI: shadcn/ui-Muster auf Radix** | Die Komponenten liegen im Projekt (`components/ui`), keine Laufzeit-Abhängigkeit von einem Registry-Download. Native `<select>` in Formularen → robust, barrierearm, mobil gut bedienbar. |
 | **Formulare ohne Auto-Reset** | React 19 setzt `<form action>` nach dem Absenden zurück. Bei Validierungsfehlern wären alle Eingaben weg. Deshalb wird per `onSubmit` + `startTransition` abgesendet. |
 
@@ -64,7 +64,9 @@
 - Bild-Proxy: Dateiname per Regex geprüft, nur `image/*`, eigene CSP + `sandbox`, `nosniff`.
 - Logs: nur Methode, Pfad (enthält nur IDs), Status und Baserow-Fehlercode. Keine Zeileninhalte, keine Tokens.
 
-**HTTP-Header** (`next.config.ts`): `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy: no-referrer`, restriktive `Permissions-Policy`, `X-Robots-Tag: noindex`, kein `X-Powered-By`.
+**HTTP-Header**: Content-Security-Policy mit **Nonce pro Anfrage** (`src/proxy.ts`): nur Skripte mit dieser Nonce laufen (`'strict-dynamic'`), eingeschleuste Inline-Skripte werden blockiert; `connect-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. Dazu (`next.config.ts`) `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy: no-referrer`, HSTS, restriktive `Permissions-Policy`, `X-Robots-Tag: noindex`, kein `X-Powered-By`.
+
+**Öffentliche Pfade** (`/s/*`, `/api/share/open`): Der Proxy lässt dort nur GET bzw. genau POST auf den Share-Endpunkt zu und blockt Server Actions – sonst wäre z. B. die Login-Action über `/s/…` am vorgeschalteten SSO vorbei erreichbar.
 
 **Container**: Non-root-User (uid 1001), `read_only`-Root-FS, `cap_drop: ALL`, `no-new-privileges`, Healthcheck, Log-Rotation. Ports standardmäßig nur auf `127.0.0.1`.
 

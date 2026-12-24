@@ -15,8 +15,8 @@ const metaSchema = z.object({
   v: z.literal(1),
   kdf: z.object({
     alg: z.literal("argon2id"),
-    m: z.number().int().min(19456).max(1048576),
-    t: z.number().int().min(2).max(20),
+    m: z.number().int().min(19456).max(262144),
+    t: z.number().int().min(2).max(10),
     p: z.number().int().min(1).max(8),
     salt: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/),
   }),
@@ -79,7 +79,8 @@ const batchSchema = z.array(z.object({ id: z.number().int().positive(), secret: 
 export async function saveSecretsBatch(items: z.input<typeof batchSchema>): Promise<ActionResult<{ count: number }>> {
   return guarded(async () => {
     const list = batchSchema.parse(items);
-    const withPw = list.filter((i) => i.hasPassword).map((i) => i.id);
+    const keep = new Set((await getSnapshot()).accounts.filter((a) => a.passwordStatus === "Muss zurückgesetzt werden").map((a) => a.id));
+    const withPw = list.filter((i) => i.hasPassword && !keep.has(i.id)).map((i) => i.id);
     await updateSecrets(list.map((i) => ({ id: i.id, secret: i.secret })));
     if (withPw.length) await updateRows("accounts", withPw, { passwordStatus: "Im Tresor gespeichert" });
     return { ok: true, data: { count: list.length } };

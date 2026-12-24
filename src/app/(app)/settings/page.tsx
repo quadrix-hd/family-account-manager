@@ -144,7 +144,7 @@ export default async function SettingsPage() {
           <CardHeader>
             <div>
               <CardTitle className="flex items-center gap-2"><ListChecks className="size-4 text-primary" />Vollständigkeitsregeln</CardTitle>
-              <CardDescription>Einzelne Prüfungen per <code className="font-mono">COMPLETENESS_IGNORE</code> abschaltbar (z. B. <code className="font-mono">username,recovery</code>).</CardDescription>
+              <CardDescription>Einzelne Prüfungen per <code className="font-mono">COMPLETENESS_IGNORE</code> abschaltbar (z. B. <code className="font-mono">recovery,loginUrl</code>).</CardDescription>
             </div>
           </CardHeader>
           <CardContent className="grid gap-2 sm:grid-cols-2">

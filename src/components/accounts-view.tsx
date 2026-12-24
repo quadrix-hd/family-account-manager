@@ -425,11 +425,11 @@ export function AccountsView({
               <div className="flex items-start gap-3">
                 <AccountIcon a={a} size="lg" />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{a.name}</div>
+                  <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium hover:text-primary">{a.name}</Link>
                   <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? "Kein Anbieter"}{a.category ? ` · ${a.category.name}` : ""}</div>
                 </div>
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                  <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label="Auswählen" className="opacity-0 group-hover:opacity-100 data-[state=checked]:opacity-100" />
+                  <Checkbox checked={selected.has(a.id)} onCheckedChange={() => toggle(a.id)} aria-label="Auswählen" className="md:opacity-0 md:group-hover:opacity-100 data-[state=checked]:opacity-100" />
                   {rowMenu(a)}
                 </div>
               </div>
@@ -492,7 +492,7 @@ export function AccountsView({
                         <AccountIcon a={a} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 truncate font-medium">
-                            {a.name}
+                            <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="truncate hover:text-primary focus-visible:underline">{a.name}</Link>
                             {a.archived ? <Badge tone="muted">Archiv</Badge> : null}
                           </div>
                           <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? "–"}</div>
@@ -561,7 +561,7 @@ export function AccountsView({
         open={!!confirmDelete}
         onOpenChange={(o) => !o && setConfirmDelete(null)}
         title={confirmDelete && confirmDelete.length > 1 ? `${confirmDelete.length} Accounts löschen?` : "Account löschen?"}
-        description="Die Einträge werden in Baserow gelöscht (dort 3 Tage im Papierkorb wiederherstellbar). Alternativ kannst du Accounts archivieren."
+        description="Die Einträge werden in Baserow gelöscht (dort 3 Tage im Papierkorb wiederherstellbar), aktive Freigabe-Links dazu werden widerrufen. Alternativ kannst du Accounts archivieren."
         onConfirm={() => {
           const ids = confirmDelete ?? [];
           setConfirmDelete(null);

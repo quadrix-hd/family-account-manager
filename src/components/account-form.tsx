@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Loader2, Save, KeyRound, UserRound, ShieldCheck, LifeBuoy, StickyNote, Info, LockKeyhole } from "lucide-react";
 import { saveAccount } from "@/app/actions/accounts";
 import { saveAccountSecret } from "@/app/actions/vault";
 import { SecretEditor, isSecretEmpty, useSecretEditor } from "./vault/secret-editor";
 import { useVault } from "./vault/vault-provider";
+import { isValidTotp } from "@/lib/crypto/totp";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
 import type { Account, ActionResult } from "@/lib/types";
 import type { LookupOptions } from "@/lib/domain/view-models";
@@ -39,36 +40,62 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
   const provider = lookups.providers.find((p) => String(p.id) === providerId);
   const err = state && !state.ok ? state.fieldErrors : undefined;
   const editor = useSecretEditor(account?.id ?? null, account?.secret || null);
+  const busy = useRef(false);
+  // Wurde ein neuer Account schon angelegt, das Secret aber nicht gespeichert, wird beim nächsten
+  // Versuch DIESE Zeile aktualisiert statt eine zweite anzulegen.
+  const savedId = useRef<number | null>(account?.id ?? null);
 
   const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (busy.current) return; // Doppelklick / doppeltes Enter
     const fd = new FormData(e.currentTarget);
+    const totp = editor.state.values.totp;
+    if (editor.state.dirty && totp && !isValidTotp(totp)) {
+      toast.error("Das 2FA-Secret ist ungültig – bitte korrigieren oder leeren.");
+      return;
+    }
+    busy.current = true;
+    try {
+      await submit(fd);
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const submit = async (fd: FormData) => {
     // Geänderte Zugangsdaten, aber Tresor inzwischen gesperrt (Auto-Lock)? Erst entsperren statt still zu verwerfen.
     // Bewusst VOR startTransition: Ein Dialog, der in einer Transition geöffnet wird, erscheint erst nach deren Ende.
     if (editor.state.dirty && !(await vault.ensureUnlocked())) {
       toast.error("Tresor ist gesperrt – bitte entsperren, sonst gehen die eingegebenen Zugangsdaten verloren.");
       return;
     }
-    startTransition(async () => {
-      const r = await saveAccount(account?.id ?? null, null, fd);
+    await new Promise<void>((done) => startTransition(async () => {
+      try {
+      const r = await saveAccount(savedId.current, null, fd);
       setState(r);
       if (!r.ok || !r.data) return void toast.error(r.ok ? "Fehler" : r.error);
       const id = r.data.id;
+      savedId.current = id;
       // Geheimnisse erst NACH dem Speichern verschlüsseln: die Zeilen-ID ist Teil der Verschlüsselung (AAD)
       if (editor.state.dirty) {
         try {
           const empty = isSecretEmpty(editor.state.values);
           const envelope = empty ? "" : await vault.encrypt(id, editor.state.values);
           const r2 = await saveAccountSecret(id, envelope, !!editor.state.values.password);
-          if (!r2.ok) toast.error(`Account gespeichert, Zugangsdaten nicht: ${r2.error}`);
+          if (!r2.ok) throw new Error(r2.error);
         } catch (x) {
-          toast.error(`Verschlüsseln fehlgeschlagen: ${(x as Error).message}`);
+          // Im Formular bleiben – eingegebene Zugangsdaten bleiben erhalten, erneutes Speichern aktualisiert denselben Account
+          toast.error(`Account gespeichert, Zugangsdaten aber NICHT: ${(x as Error).message}. Bitte erneut speichern.`);
+          return;
         }
       }
       toast.success(r.message ?? "Gespeichert");
       router.push(`/accounts/${id}`);
       router.refresh();
-    });
+      } finally {
+        done();
+      }
+    }));
   };
 
   const onProvider = (v: string) => {

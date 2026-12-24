@@ -70,11 +70,13 @@ export const appConfig = {
   get cacheTtlMs() {
     return Number(process.env.CACHE_TTL_SECONDS ?? 30) * 1000;
   },
-  /** Kommagetrennte Liste deaktivierter Vollständigkeitsprüfungen, z. B. "username,recovery" */
+  /** Kommagetrennte Liste deaktivierter Vollständigkeitsprüfungen, z. B. "recovery,loginUrl" */
   get disabledChecks(): string[] {
     return (process.env.COMPLETENESS_IGNORE || "")
       .split(",")
       .map((s) => s.trim())
+      // bis 1.1: getrennte Prüfungen für E-Mail und Benutzername → heute gemeinsam "login"
+      .map((s) => (s === "email" || s === "username" ? "login" : s))
       .filter(Boolean);
   },
   /**

@@ -1,13 +1,13 @@
 # 03 – Backup & Wartung
 
-Alle Nutzdaten liegen in **Baserow** (Postgres + Daten-Volume mit Uploads und `.secret`). Das Dashboard ist zustandslos. Zu sichern ist dort nur die `.env`.
+Alle Nutzdaten liegen in **Baserow** (Postgres + Datenverzeichnis `/baserow/data` mit Uploads). Das Dashboard ist zustandslos. Zu sichern ist dort nur die `.env`.
 
 > **Backups enthalten sensible Familiendaten.** Verschlüsselt ablegen (GPG oder age), Dateirechte `600`, nicht unverschlüsselt in die Cloud. Den Schlüssel zum Entschlüsseln getrennt aufbewahren (z. B. im Passwortmanager).
 
 ## Tresor & Backups
 
 Passwörter, 2FA-Secrets und geheime Notizen liegen in Baserow nur **verschlüsselt** vor. Sie sind damit auch im Backup verschlüsselt.
-Zum Wiederherstellen brauchst du **zusätzlich** dein Master-Passwort oder den Wiederherstellungsschlüssel.
+Zum Wiederherstellen brauchst du **zusätzlich** dein Master-Passwort oder den Wiederherstellungsschlüssel – und für das Backup-Archiv selbst den age-/GPG-Schlüssel.
 
 - Den Wiederherstellungsschlüssel **getrennt** vom Server aufbewahren (ausgedruckt, im Safe, beim Notar …).
 - Sind Master-Passwort **und** Wiederherstellungsschlüssel weg, sind die Tresor-Inhalte nicht wiederherstellbar. Das ist gewollt.
@@ -18,19 +18,25 @@ Zum Wiederherstellen brauchst du **zusätzlich** dein Master-Passwort oder den W
 | Was | Wo | Wie |
 |---|---|---|
 | Baserow-Datenbank | Container `baserow-db` | `pg_dump` (im laufenden Betrieb) |
-| Uploads (Avatare, Logos) + `.secret` | Volume `baserow_baserow_data` | tar |
+| Uploads (Avatare, Logos) | Baserow-Datenverzeichnis `/baserow/data` | tar (über den Container, Volume-Name egal) |
 | Baserow-Konfiguration inkl. `SECRET_KEY` | `infrastructure/baserow/.env` | Datei kopieren |
 | Dashboard-Konfiguration | `.env` im Projektordner | Datei kopieren |
 
 ## Backup – automatisch per Skript
 
+Die Skripte gehören **ins Verzeichnis deiner Baserow-Compose-Datei** (z. B. `/opt/baserow`), sie arbeiten mit `docker compose` im eigenen Ordner:
+
 ```bash
-cd /opt/family-account-manager/infrastructure/baserow
-./backup.sh                                         # → ./backups/baserow_<datum>.tar
-BACKUP_DIR=/mnt/nas/backups/baserow KEEP_DAYS=30 ./backup.sh
-BACKUP_GPG_RECIPIENT=du@example.com ./backup.sh     # verschlüsselt mit GPG
-BACKUP_AGE_RECIPIENT=age1… ./backup.sh              # verschlüsselt mit age
+cp /opt/family-account-manager/infrastructure/baserow/{backup,restore}.sh /opt/baserow/
+cd /opt/baserow
+age-keygen -o ~/age-key.txt                          # einmalig – Datei sicher (offline) aufbewahren!
+BACKUP_AGE_RECIPIENT=$(grep -o 'age1[0-9a-z]*' ~/age-key.txt) ./backup.sh
 ```
+
+- Ohne `BACKUP_AGE_RECIPIENT`/`BACKUP_GPG_RECIPIENT` bricht das Skript ab (Backups enthalten Passwörter und den `SECRET_KEY`). Unverschlüsselt nur mit `ALLOW_PLAINTEXT=1`.
+- Gesichert werden: Postgres-Dump, `/baserow/data`, `.env` und die Compose-Datei.
+- Abweichende Namen: `PGUSER`, `PGDATABASE` (Default `baserow`), `DB_SERVICE` (`db`), `APP_SERVICE` (`baserow`).
+- Weitere Optionen: `BACKUP_DIR` (Default `./backups`), `KEEP_DAYS` (Default 14).
 
 Täglich per Cron:
 
@@ -50,8 +56,8 @@ cp /opt/family-account-manager/.env /mnt/nas/backups/dashboard.env && chmod 600 
 cd /opt/family-account-manager/infrastructure/baserow
 # Datenbank
 docker compose exec -T db pg_dump -U baserow -d baserow -Fc > baserow_$(date +%F).dump
-# Daten-Volume
-docker run --rm -v baserow_baserow_data:/data:ro -v "$PWD":/out alpine tar czf /out/baserow_data_$(date +%F).tar.gz -C /data .
+# Baserow-Daten (über den Container – Volume-Name egal)
+docker run --rm --volumes-from "$(docker compose ps -q baserow)" -v "$PWD":/out alpine tar czf /out/baserow_data_$(date +%F).tar.gz -C /baserow/data .
 # Konfiguration
 cp .env baserow_$(date +%F).env
 ```
@@ -69,10 +75,10 @@ docker compose start
 
 ```bash
 cd /opt/family-account-manager/infrastructure/baserow
-./restore.sh backups/baserow_2026-12-20_031500.tar.age     # bzw. .gpg / .tar
+AGE_IDENTITY=~/age-key.txt ./restore.sh backups/baserow_2026-12-20_031500.tar.age     # bzw. .gpg / .tar
 ```
 
-Das Skript entschlüsselt das Archiv, stoppt Baserow, spielt Datenbank und Volume zurück und startet Baserow neu. Es warnt, wenn der `SECRET_KEY` nicht zum Backup passt.
+Das Skript entschlüsselt das Archiv, stoppt Baserow, spielt Datenbank und Daten zurück und startet Baserow neu. Weicht der `SECRET_KEY` ab, fragt es, ob der Wert aus dem Backup übernommen werden soll. Fehlen `.env` oder Compose-Datei, nimmt es die aus dem Backup.
 
 Manuell:
 
@@ -80,7 +86,7 @@ Manuell:
 docker compose stop baserow
 docker compose exec -T db psql -U baserow -d postgres -c "DROP DATABASE baserow WITH (FORCE);" -c "CREATE DATABASE baserow OWNER baserow;"
 docker compose exec -T db pg_restore -U baserow -d baserow --no-owner < baserow_XXXX.dump
-docker run --rm -v baserow_baserow_data:/data -v "$PWD":/in alpine sh -c 'find /data -mindepth 1 -delete && tar xzf /in/baserow_data_XXXX.tar.gz -C /data'
+docker run --rm --volumes-from "$(docker compose ps -aq baserow)" -v "$PWD":/in alpine sh -c 'find /baserow/data -mindepth 1 -delete && tar xzf /in/baserow_data_XXXX.tar.gz -C /baserow/data'
 docker compose up -d
 ```
 
@@ -128,23 +134,21 @@ docker compose logs -f baserow     # Migrationen laufen automatisch → "Baserow
 **Alter Server:**
 
 ```bash
-cd /opt/family-account-manager/infrastructure/baserow
-./backup.sh                                   # erzeugt backups/baserow_<datum>.tar(.age/.gpg)
-scp backups/baserow_*.tar* ../../.env neuer-server:/tmp/
+cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh
+scp backups/baserow_*.tar.age /opt/family-account-manager/.env ~/age-key.txt neuer-server:/tmp/
 ```
 
 **Neuer Server:**
 
 ```bash
-curl -fsSL https://get.docker.com | sudo sh
-# Projekt nach /opt/family-account-manager kopieren
+curl -fsSL https://get.docker.com | sudo sh && sudo apt install -y age
 docker network create baserow-shared
-cd /opt/family-account-manager/infrastructure/baserow
-# Variante 1: .env aus dem Backup übernehmen lassen (restore.sh fragt nach)
-docker compose up -d db redis                  # leere DB erzeugen
-./restore.sh /tmp/baserow_<datum>.tar.age
-cd ../.. && cp /tmp/.env .env && chmod 600 .env
+mkdir -p /opt/baserow && cp restore.sh /opt/baserow/ && cd /opt/baserow
+AGE_IDENTITY=/tmp/age-key.txt ./restore.sh /tmp/baserow_<datum>.tar.age   # übernimmt Compose-Datei + .env aus dem Backup
+# Dashboard: Projekt nach /opt/family-account-manager kopieren
+cd /opt/family-account-manager && cp /tmp/.env .env && chmod 600 .env
 docker compose build && docker compose up -d
+shred -u /tmp/age-key.txt /tmp/.env
 ```
 
 Danach: DNS/Reverse Proxy auf den neuen Server umstellen. `BASEROW_PUBLIC_URL` bleibt gleich, wenn die Domain gleich bleibt. Im Dashboard die Einstellungen prüfen.

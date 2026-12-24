@@ -1,0 +1,37 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "**Sicherheitslücken bitte nicht hier melden**, sondern wie in SECURITY.md beschrieben."
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen
+      placeholder: "1. …\n2. …"
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      placeholder: "z. B. 1.2.0 (siehe Einstellungen bzw. package.json)"
+    validations:
+      required: true
+  - type: input
+    id: baserow
+    attributes:
+      label: Baserow-Version
+      placeholder: "z. B. 3.0.2"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Ausgabe von `docker compose logs dashboard` (Tokens/Passwörter vorher entfernen!)"
+      render: text

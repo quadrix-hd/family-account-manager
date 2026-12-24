@@ -5,6 +5,7 @@ import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/theme";
 import { TooltipProvider } from "@/components/ui/misc";
 import "./globals.css";
+import { headers } from "next/headers";
 
 export const metadata: Metadata = {
   title: { default: process.env.APP_NAME || "Family Accounts", template: `%s · ${process.env.APP_NAME || "Family Accounts"}` },
@@ -19,11 +20,12 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
   return (
     <html lang="de" suppressHydrationWarning className={`${GeistSans.variable} ${GeistMono.variable}`}>
       <body className="min-h-dvh font-sans antialiased">
-        <ThemeProvider>
+        <ThemeProvider nonce={nonce}>
           <TooltipProvider>
             {children}
             <Toaster position="bottom-right" theme="system" toastOptions={{ className: "!rounded-lg !border !bg-popover !text-popover-foreground" }} />

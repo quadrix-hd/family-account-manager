@@ -208,8 +208,17 @@ export const PROVIDER_CATALOG: CatalogEntry[] = [
 /** Mehrteilige Endungen, bei denen die registrierbare Domain drei Labels hat */
 const MULTI_TLD = new Set(["co.uk", "com.au", "co.at", "or.at", "gv.at", "com.tr", "co.jp", "com.br"]);
 
+/** IPs, localhost und interne Namen (.lan, .local, fritz.box …) → kein „registrierbarer“ Teil */
+export function isPrivateHost(host: string): boolean {
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "").replace(/:\d+$/, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(":")) return true;
+  if (!h.includes(".")) return true;
+  return /\.(lan|local|localdomain|home|home\.arpa|internal|intranet|box|corp|test|invalid|localhost)$/.test(h);
+}
+
 export function registrableDomain(host: string): string {
   const h = host.toLowerCase().replace(/^www\./, "").replace(/\.$/, "");
+  if (isPrivateHost(h)) return h;
   const parts = h.split(".");
   if (parts.length <= 2) return h;
   const last2 = parts.slice(-2).join(".");

@@ -55,7 +55,7 @@ export function AccountActions({ id, archived, loginUrl }: { id: number; archive
       <ConfirmDialog
         trigger={<Button variant="outline" size="icon" className="text-destructive" aria-label="Löschen"><Trash2 /></Button>}
         title="Account löschen?"
-        description="Der Account wird in Baserow gelöscht (dort einige Tage im Papierkorb wiederherstellbar). Tipp: Archivieren behält die Daten."
+        description="Der Account wird in Baserow gelöscht (dort einige Tage im Papierkorb wiederherstellbar). Aktive Freigabe-Links dazu werden widerrufen. Tipp: Archivieren behält die Daten."
         onConfirm={() =>
           start(async () => {
             const r = await deleteAccounts([id]);

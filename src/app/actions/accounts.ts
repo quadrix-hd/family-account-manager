@@ -2,13 +2,16 @@
 
 import { z } from "zod";
 import { guarded } from "./_util";
-import { createRow, deleteRows, getSnapshot, updateRow, updateRows, type FieldPatch } from "@/lib/baserow/repository";
+import { createRow, deleteRows, features, getSnapshot, listShares, updateRow, updateRows, updateShare, type FieldPatch } from "@/lib/baserow/repository";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
 import { accountSchema, fieldErrors, formToObject, idListSchema } from "@/lib/domain/validation";
 import type { ActionResult } from "@/lib/types";
 
+const rowId = (v: unknown) => z.number().int().positive().parse(v);
+
 export async function saveAccount(id: number | null, _prev: unknown, fd: FormData): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    if (id !== null) rowId(id);
     const parsed = accountSchema.safeParse(formToObject(fd));
     if (!parsed.success)
       return { ok: false, error: "Bitte die markierten Felder prüfen.", fieldErrors: fieldErrors(parsed.error) };
@@ -24,6 +27,7 @@ export async function saveAccount(id: number | null, _prev: unknown, fd: FormDat
 
 export async function duplicateAccount(id: number): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    rowId(id);
     const a = (await getSnapshot()).accounts.find((x) => x.id === id);
     if (!a) return { ok: false, error: "Account nicht gefunden" };
     const newId = await createRow("accounts", {
@@ -35,7 +39,8 @@ export async function duplicateAccount(id: number): Promise<ActionResult<{ id: n
       username: a.username,
       loginEmail: a.loginEmail,
       customerNumber: "",
-      passwordStatus: a.passwordStatus,
+      // Geheimnisse werden nicht kopiert (an die Zeilen-ID gebunden) → Status nicht mitnehmen
+      passwordStatus: a.passwordStatus === "Im Tresor gespeichert" ? null : a.passwordStatus,
       twoFactorStatus: a.twoFactorStatus,
       accountStatus: a.accountStatus,
       recovery: a.recovery,
@@ -58,6 +63,11 @@ export async function deleteAccounts(ids: number[]): Promise<ActionResult> {
   return guarded(async () => {
     const list = idListSchema.parse(ids);
     await deleteRows("accounts", list);
+    // Aktive Freigabe-Links gelöschter Accounts widerrufen
+    if (features().shares) {
+      const affected = (await listShares()).filter((s) => s.active && s.accountRowId && list.includes(s.accountRowId));
+      for (const s of affected) await updateShare(s.id, { revoked: true, ciphertext: "" });
+    }
     return { ok: true, message: list.length === 1 ? "Account gelöscht" : `${list.length} Accounts gelöscht` };
   });
 }

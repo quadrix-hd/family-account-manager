@@ -3,11 +3,13 @@
 ## Allgemeiner Ablauf
 
 ```bash
-# 1. Backup (Baserow)
-cd /opt/baserow && ./backup.sh        # bzw. infrastructure/baserow/backup.sh
+# 1. Backup (Baserow) – backup.sh liegt im Baserow-Ordner, siehe docs/03
+cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh
+#    oder ohne Skript: docker compose exec -T db pg_dump -U baserow -d baserow -Fc > /root/baserow_$(date +%F).dump
 
-# 2. Neue Version über die alte entpacken – .env bleibt erhalten (ist nicht im ZIP)
-cd /opt && unzip -o family-account-manager-<version>.zip
+# 2. Neue Version holen – .env bleibt erhalten (ist nicht im Repo)
+cd /opt/family-account-manager && git pull
+#    (Installation aus ZIP: neue Version über die alte entpacken: cd /opt && unzip -o family-account-manager-<version>.zip)
 
 # 3. Neu bauen
 cd /opt/family-account-manager && docker compose build
@@ -18,6 +20,19 @@ docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --no-token
 # 5. Neue Variablen aus .env.example in die .env übernehmen, dann starten
 docker compose up -d
 ```
+
+## 1.1 → 1.2
+
+Keine Schema-Änderungen und keine neuen Pflicht-Variablen. In `COMPLETENESS_IGNORE` sind `email` und `username`
+jetzt zu `login` zusammengefasst (alte Werte funktionieren weiter).
+
+Die Backup-Skripte haben sich geändert und gehören ins Baserow-Verzeichnis:
+
+```bash
+cp /opt/family-account-manager/infrastructure/baserow/{backup,restore}.sh /opt/baserow/
+```
+
+Sie verlangen jetzt einen Verschlüsselungs-Empfänger (`BACKUP_AGE_RECIPIENT` oder `BACKUP_GPG_RECIPIENT`), siehe [03 – Backup](03-backup-wartung.md).
 
 ## 1.0 → 1.1
 

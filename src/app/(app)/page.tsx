@@ -74,7 +74,7 @@ export default async function DashboardPage() {
         <StatCard label="Familienmitglieder" value={s.persons} icon={Users} href="/people" delay={40} />
         <StatCard label="Vollständig" value={s.complete} icon={CircleCheck} tone="success" progress={pct} hint={`${pct}% aller Accounts`} delay={80} />
         <StatCard label="Fehlende Infos" value={s.incomplete} icon={CircleAlert} tone="warning" href="/incomplete" delay={120} />
-        <StatCard label="Login-E-Mail unbekannt" value={s.unknownEmail} icon={MailQuestion} tone={s.unknownEmail ? "danger" : "success"} href="/incomplete?issue=loginEmail" delay={160} />
+        <StatCard label="Login unbekannt" value={s.unknownEmail} icon={MailQuestion} tone={s.unknownEmail ? "danger" : "success"} href="/incomplete?issue=login" delay={160} />
         <StatCard label="Passwort unbekannt" value={s.unknownPassword} icon={KeyRoundIcon} tone={s.unknownPassword ? "danger" : "success"} href="/incomplete?issue=password" delay={200} />
       </div>
 

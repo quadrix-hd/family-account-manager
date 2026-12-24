@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CircleCheck, FileUp, Info, KeyRound, Loader2, LockKeyhole, ShieldCheck, Sparkles, TriangleAlert, Upload } from "lucide-react";
 import { parseCsv, toRecords } from "@/lib/import/csv";
@@ -44,6 +44,8 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [done, setDone] = useState<{ created: number; secrets: number; providers: number } | null>(null);
+  const [limit, setLimit] = useState(200);
+  const running = useRef(false);
 
   const onFile = async (f: File) => {
     if (f.size > 10 * 1024 * 1024) return toast.error("Datei zu groß (max. 10 MB)");
@@ -70,6 +72,16 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
   const newProvidersCount = new Set(selected.filter((r) => r.action === "create" && r.provider.kind === "new").map((r) => (r.provider as { key: string }).key)).size;
 
   const run = async () => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      await runImport();
+    } finally {
+      running.current = false;
+    }
+  };
+
+  const runImport = async () => {
     const needsVault = withPasswords && selectedWithPw.length > 0;
     if (needsVault) {
       if (!vaultEnabled) return toast.error("Tresor ist nicht eingerichtet – Passwörter können nicht verschlüsselt werden.");
@@ -103,6 +115,10 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
         if (!r.ok || !r.data) throw new Error(r.ok ? "Fehler" : r.error);
         created = r.data.created;
         providersCreated = r.data.providers;
+        // Angelegte Zeilen sofort umstellen: Ein erneuter Versuch (z. B. nach Fehler beim Verschlüsseln)
+        // ergänzt dann nur noch die Zugangsdaten statt die Accounts doppelt anzulegen.
+        const idByKey = new Map(created.map((c) => [c.key, c.id]));
+        setRows((rs) => rs!.map((x) => (idByKey.has(x.key) ? { ...x, action: "addSecret", duplicateOf: idByKey.get(x.key)!, reason: "Angelegt – Zugangsdaten ausstehend", include: !!(x.password || x.totp || x.note) } : x)));
       }
 
       // 2) Geheimnisse im Browser verschlüsseln und speichern
@@ -132,7 +148,8 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
       router.refresh();
       toast.success("Import abgeschlossen");
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(`Import unvollständig: ${(e as Error).message}. Bereits angelegte Accounts sind markiert – ein erneuter Klick ergänzt nur das Fehlende.`);
+      router.refresh();
     } finally {
       setBusy(false);
       setProgress("");
@@ -250,10 +267,18 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
               </tr>
             </thead>
             <tbody className="divide-y">
-              {shown.map((r) => (
+              {shown.slice(0, limit).map((r) => (
                 <tr key={r.key} className={cn(!r.include && "opacity-50")}>
                   <td className="py-2 pl-4">
-                    <Checkbox checked={r.include} disabled={r.action === "skip"} onCheckedChange={(c) => update(r.key, { include: !!c })} aria-label={`${r.name} importieren`} />
+                    <Checkbox
+                      checked={r.include}
+                      disabled={r.reason?.startsWith("App-Eintrag")}
+                      onCheckedChange={(c) =>
+                        // Übersprungene Zeilen lassen sich bewusst doch anlegen
+                        update(r.key, r.action === "skip" ? { include: !!c, action: c ? "create" : "skip" } : { include: !!c })
+                      }
+                      aria-label={`${r.name} importieren`}
+                    />
                   </td>
                   <td className="px-3 py-2">
                     <Input value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} className="h-8 min-w-44 text-[13px]" disabled={r.action !== "create"} />
@@ -288,6 +313,11 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
               ))}
             </tbody>
           </table>
+          {shown.length > limit ? (
+            <div className="border-t p-3 text-center">
+              <Button variant="outline" size="sm" onClick={() => setLimit((l) => l + 200)}>Weitere {Math.min(200, shown.length - limit)} von {shown.length - limit} anzeigen</Button>
+            </div>
+          ) : null}
         </div>
       </div>
 

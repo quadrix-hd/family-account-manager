@@ -4,6 +4,9 @@ import { guarded } from "./_util";
 import { createRow, deleteRows, getSnapshot, updateRow, uploadImage, type FieldPatch } from "@/lib/baserow/repository";
 import { categorySchema, fieldErrors, formToObject, personSchema, providerSchema } from "@/lib/domain/validation";
 import type { ActionResult } from "@/lib/types";
+import { z } from "zod";
+
+const rowId = (v: unknown) => z.number().int().positive().parse(v);
 
 const MAX_IMAGE = 5 * 1024 * 1024;
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/svg+xml"];
@@ -24,6 +27,7 @@ async function handleImage(fd: FormData, field: string): Promise<{ name: string 
 // ---------------------------------------------------------------- Personen
 export async function savePerson(id: number | null, _prev: unknown, fd: FormData): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    if (id !== null) rowId(id);
     const parsed = personSchema.safeParse(formToObject(fd));
     if (!parsed.success) return { ok: false, error: "Bitte Eingaben prüfen.", fieldErrors: fieldErrors(parsed.error) };
     const emails = parsed.data.emails
@@ -44,6 +48,7 @@ export async function savePerson(id: number | null, _prev: unknown, fd: FormData
 
 export async function deletePerson(id: number): Promise<ActionResult> {
   return guarded(async () => {
+    rowId(id);
     await deleteRows("persons", [id]);
     return { ok: true, message: "Person gelöscht – zugeordnete Accounts sind jetzt ohne Inhaber" };
   });
@@ -52,6 +57,7 @@ export async function deletePerson(id: number): Promise<ActionResult> {
 // -------------------------------------------------------------- Kategorien
 export async function saveCategory(id: number | null, _prev: unknown, fd: FormData): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    if (id !== null) rowId(id);
     const parsed = categorySchema.safeParse(formToObject(fd));
     if (!parsed.success) return { ok: false, error: "Bitte Eingaben prüfen.", fieldErrors: fieldErrors(parsed.error) };
     const dup = (await getSnapshot()).categories.find(
@@ -68,6 +74,7 @@ export async function saveCategory(id: number | null, _prev: unknown, fd: FormDa
 
 export async function deleteCategory(id: number): Promise<ActionResult> {
   return guarded(async () => {
+    rowId(id);
     await deleteRows("categories", [id]);
     return { ok: true, message: "Kategorie gelöscht" };
   });
@@ -76,6 +83,7 @@ export async function deleteCategory(id: number): Promise<ActionResult> {
 // ---------------------------------------------------------------- Anbieter
 export async function saveProvider(id: number | null, _prev: unknown, fd: FormData): Promise<ActionResult<{ id: number }>> {
   return guarded(async () => {
+    if (id !== null) rowId(id);
     const parsed = providerSchema.safeParse(formToObject(fd));
     if (!parsed.success) return { ok: false, error: "Bitte Eingaben prüfen.", fieldErrors: fieldErrors(parsed.error) };
     const patch: FieldPatch = { ...parsed.data };
@@ -91,6 +99,7 @@ export async function saveProvider(id: number | null, _prev: unknown, fd: FormDa
 
 export async function deleteProvider(id: number): Promise<ActionResult> {
   return guarded(async () => {
+    rowId(id);
     await deleteRows("providers", [id]);
     return { ok: true, message: "Anbieter gelöscht" };
   });

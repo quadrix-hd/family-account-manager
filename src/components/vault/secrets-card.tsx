@@ -30,6 +30,8 @@ export function SecretsCard({
       // eslint-disable-next-line react-hooks/set-state-in-effect -- beim Sperren sofort aus dem Speicher entfernen
       setSecret(null);
       setShow(false);
+      setShowNote(false);
+      setError("");
       return;
     }
     if (!envelope) return setSecret({});
@@ -42,9 +44,20 @@ export function SecretsCard({
     };
   }, [vault, envelope, source.accountId]);
 
+  const [shareSecret, setShareSecret] = useState<AccountSecret | null>(null);
   const openShare = async () => {
     if (!sharesEnabled) return toast.error("Freigaben sind nicht eingerichtet (siehe Einstellungen).");
-    if (envelope && !(await vault.ensureUnlocked())) return;
+    let s: AccountSecret | null = null;
+    if (envelope) {
+      if (!(await vault.ensureUnlocked())) return;
+      // Erst entschlüsseln, dann Dialog öffnen – sonst ist das Passwort nicht vorausgewählt
+      try {
+        s = await vault.decrypt(source.accountId, envelope);
+      } catch {
+        return toast.error("Zugangsdaten konnten nicht entschlüsselt werden.");
+      }
+    }
+    setShareSecret(s);
     setShareOpen(true);
   };
 
@@ -115,7 +128,7 @@ export function SecretsCard({
           <p className="text-sm text-muted-foreground">Entschlüssele …</p>
         )}
       </CardContent>
-      {shareOpen ? <ShareDialog source={source} secret={secret} publicUrl={publicUrl} open={shareOpen} onOpenChange={setShareOpen} /> : null}
+      {shareOpen ? <ShareDialog source={source} secret={shareSecret} publicUrl={publicUrl} open={shareOpen} onOpenChange={(o) => { setShareOpen(o); if (!o) setShareSecret(null); }} /> : null}
     </Card>
   );
 }

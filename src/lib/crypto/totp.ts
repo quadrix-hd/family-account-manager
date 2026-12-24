@@ -11,8 +11,8 @@ export function parseTotp(input: string): TotpConfig {
     const algo = (u.searchParams.get("algorithm") ?? "SHA1").toUpperCase().replace("SHA", "SHA-") as TotpConfig["algorithm"];
     return {
       secret: fromBase32(u.searchParams.get("secret") ?? ""),
-      digits: Number(u.searchParams.get("digits") ?? 6),
-      period: Number(u.searchParams.get("period") ?? 30),
+      digits: Math.min(10, Math.max(6, Number(u.searchParams.get("digits")) || 6)),
+      period: Math.min(300, Math.max(15, Number(u.searchParams.get("period")) || 30)),
       algorithm: ["SHA-1", "SHA-256", "SHA-512"].includes(algo) ? algo : "SHA-1",
       issuer: u.searchParams.get("issuer") ?? undefined,
       label: decodeURIComponent(u.pathname.replace(/^\/+totp\//i, "").replace(/^\/+/, "")),

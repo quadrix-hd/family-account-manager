@@ -102,8 +102,8 @@ export default async function AccountDetailPage({ params }: { params: Promise<{ 
             <CardHeader><CardTitle>Login</CardTitle></CardHeader>
             <CardContent className="pt-1">
               <dl className="divide-y">
-                <Row icon={AtSign} label="Login-E-Mail" value={a.loginEmail} copy missing={a.issues.includes("loginEmail")} />
-                <Row icon={User} label="Benutzername" value={a.username} copy mono missing={a.issues.includes("username")} />
+                <Row icon={AtSign} label="Login-E-Mail" value={a.loginEmail} copy missing={a.issues.includes("login")} />
+                <Row icon={User} label="Benutzername" value={a.username} copy mono missing={a.issues.includes("login")} />
                 <Row icon={Globe} label="Login-URL" missing={a.issues.includes("loginUrl")}>
                   {a.effectiveLoginUrl ? (
                     <>

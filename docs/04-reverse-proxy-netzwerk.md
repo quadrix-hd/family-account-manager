@@ -45,6 +45,8 @@ Den `networks`-Block im Dashboard-Compose kannst du dann entfernen. Der Token ge
 
 Beide Container lauschen nur auf `127.0.0.1` (`BASEROW_BIND`, `DASHBOARD_BIND`). Wenn der Proxy auf einem anderen Host läuft, die LAN-IP binden und die Firewall entsprechend einschränken.
 
+> **Wichtig:** Ist Port 3000 (Dashboard) oder 8080 (Baserow) im LAN direkt erreichbar, umgeht man dort den Reverse Proxy samt SSO – und kann beim Dashboard die Client-IP (`X-Forwarded-For`) fälschen, womit die Login-Sperre pro IP wirkungslos wird. Port daher **nur** für den Proxy (z. B. den Newt-Container) freigeben – per Bindung an die passende IP **und** Firewall-Regel (Docker umgeht `ufw`; auf UniFi z. B. eine Regel, die nur Newt → docker02:3000/8080 erlaubt).
+
 ### Pangolin
 
 Zwei Ressourcen anlegen:
@@ -81,8 +83,14 @@ baserow.example.com {
     reverse_proxy 127.0.0.1:8080
 }
 accounts.example.com {
-    # optional zusätzlich: Zugriff nur aus dem Heimnetz/VPN
-    @outside not remote_ip 192.168.0.0/16 10.0.0.0/8 100.64.0.0/10
+    request_body {
+        max_size 8MB
+    }
+    # optional: Dashboard nur aus Heimnetz/VPN – Freigabe-Links aber für alle erreichbar
+    @outside {
+        not remote_ip 192.168.0.0/16 10.0.0.0/8 100.64.0.0/10
+        not path /s/* /api/share/open /_next/*
+    }
     respond @outside 403
     reverse_proxy 127.0.0.1:3000
 }
@@ -90,7 +98,7 @@ accounts.example.com {
 
 ### Nginx Proxy Manager / Nginx
 
-Proxy Host → Forward `http://<host>:3000`, SSL-Zertifikat anfordern, „Force SSL“, „HTTP/2“. Für Baserow zusätzlich „Websockets Support“ aktivieren (Echtzeit-Updates).
+Proxy Host → Forward `http://<host>:3000`, SSL-Zertifikat anfordern, „Force SSL“, „HTTP/2“. Unter „Advanced“ `client_max_body_size 8m;` eintragen (Standard 1 MB → Avatar-/Logo-Uploads scheitern). Für Baserow zusätzlich „Websockets Support“ aktivieren (Echtzeit-Updates).
 
 ```nginx
 location / {

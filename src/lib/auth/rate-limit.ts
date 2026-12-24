@@ -36,6 +36,12 @@ export function resetAttempts(key: string) {
   attempts.delete(key);
 }
 
+/** Erfolgreicher Login: Zähler der IP zurücksetzen und den vorab gezählten Versuch global zurücknehmen. */
+export function recordSuccess(key: string) {
+  attempts.delete(key);
+  globalFails.pop();
+}
+
 /** Verzögerung in ms abhängig von den globalen Fehlversuchen der letzten 15 min (0 … 5 s). */
 export function globalPenaltyMs(): number {
   const now = Date.now();

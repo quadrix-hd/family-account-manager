@@ -92,7 +92,7 @@ export type Snapshot = {
   loadedAt: number;
 };
 
-export type IssueKey = "loginEmail" | "username" | "password" | "owner" | "recovery" | "loginUrl";
+export type IssueKey = "login" | "password" | "owner" | "recovery" | "loginUrl";
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T; message?: string }

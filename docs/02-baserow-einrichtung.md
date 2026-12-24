@@ -14,7 +14,7 @@ BASEROW_URL=https://baserow.example.com node scripts/setup-baserow.mjs
 | `--database "…"` | Anderer Datenbankname |
 | `--no-seed` | Keine Standard-Kategorien |
 | `--no-token` | Keinen neuen Token erzeugen (z. B. beim erneuten Lauf) |
-| `--write-env .env` | Table-IDs/Token direkt in eine Datei schreiben |
+| `--write-env .env` | Table-IDs/Token direkt in eine Datei schreiben (nur bei Ausführung mit lokalem Node, nicht im Container) |
 | `--dry-run` | Nur prüfen, nichts ändern |
 
 Zugangsdaten gehen auch per Umgebungsvariable: `BASEROW_ADMIN_EMAIL`, `BASEROW_ADMIN_PASSWORD`.

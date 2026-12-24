@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ShieldCheck } from "lucide-react";
 import { ShareView } from "./share-view";
+import { timingSafeEqual } from "node:crypto";
 import { getShareRaw } from "@/lib/baserow/repository";
 import { parseShareSlug } from "@/lib/domain/share";
 import { hit } from "@/lib/auth/rate-limit";
@@ -28,7 +29,8 @@ export default async function SharePage({ params }: { params: Promise<{ slug: st
   if (p && allowed) {
     try {
       const raw = await getShareRaw(p.id);
-      if (raw && raw.share.token === p.token && raw.share.active && raw.ciphertext)
+      const ok = raw && raw.share.token.length === p.token.length && timingSafeEqual(Buffer.from(raw.share.token), Buffer.from(p.token));
+      if (raw && ok && raw.share.active && raw.ciphertext)
         state = {
           valid: true,
           hasPassphrase: !!raw.passSalt,

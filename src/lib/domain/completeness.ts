@@ -3,8 +3,7 @@ import { safeHref } from "@/lib/utils";
 
 /** Erkennung fehlender Informationen. Pure Functions – laufen auf Server und Client. */
 export const ISSUE_LABELS: Record<IssueKey, string> = {
-  loginEmail: "Login-E-Mail fehlt",
-  username: "Benutzername fehlt",
+  login: "Login fehlt (E-Mail oder Benutzername)",
   password: "Passwortstatus unbekannt",
   owner: "Account-Inhaber unbekannt",
   recovery: "Recovery-Informationen fehlen",
@@ -20,8 +19,8 @@ export function accountIssues(
 ): IssueKey[] {
   const out: IssueKey[] = [];
   const on = (k: IssueKey) => !disabled.includes(k);
-  if (on("loginEmail") && !a.loginEmail.trim()) out.push("loginEmail");
-  if (on("username") && !a.username.trim()) out.push("username");
+  // Meist gibt es nur eines von beiden – fehlen beide, ist der Login unbekannt
+  if (on("login") && !a.loginEmail.trim() && !a.username.trim()) out.push("login");
   if (on("password") && !a.hasSecret && (!a.passwordStatus || a.passwordStatus === "Unbekannt")) out.push("password");
   if (on("owner") && !a.person) out.push("owner");
   if (on("recovery") && !a.recovery.trim()) out.push("recovery");
