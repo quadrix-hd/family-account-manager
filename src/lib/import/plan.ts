@@ -1,4 +1,4 @@
-import { findCatalogByHost, isPrivateHost, nameFromDomain, registrableDomain, type CatalogEntry } from "@/lib/catalog/providers";
+import { findCatalogByHost, isPrivateHost, matchCategory, nameFromDomain, registrableDomain, type CatalogEntry } from "@/lib/catalog/providers";
 import type { ImportRecord } from "./csv";
 
 export type ExistingProvider = { id: number; name: string; website: string; loginUrl: string; categoryId: number | null };
@@ -62,7 +62,6 @@ export function buildPlan(
       if (h) providerByDomain.set(isPrivateHost(h) ? h.toLowerCase() : registrableDomain(h), p);
     }
   const providerByName = new Map(ctx.providers.map((p) => [p.name.toLowerCase(), p]));
-  const catByName = new Map(ctx.categories.map((c) => [c.name.toLowerCase(), c.id]));
   const newProviders = new Map<string, Extract<ProviderRef, { kind: "new" }>>();
   const seen = new Set<string>();
 
@@ -107,7 +106,7 @@ export function buildPlan(
     const existingProv = provider.kind === "existing" ? ctx.providers.find((p) => p.id === provider.id) : undefined;
     const categoryId =
       existingProv?.categoryId ??
-      (provider.kind === "new" && provider.categoryName ? catByName.get(provider.categoryName.toLowerCase()) ?? null : null);
+      (provider.kind === "new" && provider.categoryName ? matchCategory(ctx.categories, provider.categoryName)?.id ?? null : null);
 
     // Duplikat: gleicher Anbieter (oder Name) + gleicher Login
     const lc = login.toLowerCase();

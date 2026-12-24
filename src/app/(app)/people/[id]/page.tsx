@@ -47,7 +47,7 @@ export default async function PersonPage({ params }: { params: Promise<{ id: str
         <StatCard label="Accounts" value={active.length} icon={KeyRound} hint={mine.length - active.length ? `+${mine.length - active.length} archiviert` : undefined} />
         <StatCard label="Vollständig" value={complete} icon={CircleCheck} tone="success" progress={active.length ? (complete / active.length) * 100 : 0} />
         <StatCard label="Unvollständig" value={active.length - complete} icon={CircleAlert} tone="warning" href={`/accounts?person=${p.id}&issue=any`} />
-        <StatCard label="2FA aktiv" value={active.filter((a) => a.twoFactorStatus === "Aktiv").length} icon={ShieldCheck} />
+        <StatCard label="2FA aktiv" value={active.filter((a) => a.twoFactorStatus === "active").length} icon={ShieldCheck} />
       </div>
 
       {p.notes ? (

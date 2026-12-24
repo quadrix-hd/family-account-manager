@@ -1,5 +1,5 @@
 import "server-only";
-import { fieldName as fn, type TableKey } from "./schema";
+import { fieldName as fn, optionKey, type TableKey } from "./schema";
 import type { Account, Category, FileRef, Person, Provider, Ref, Share } from "@/lib/types";
 
 /** Rohe Baserow-Zeile mit user_field_names=true */
@@ -39,9 +39,9 @@ export function toAccount(row: RawRow): Account {
     person: firstLink(g("person")),
     category: firstLink(g("category")),
     customerNumber: str(g("customerNumber")),
-    passwordStatus: select(g("passwordStatus")),
-    twoFactorStatus: select(g("twoFactorStatus")),
-    accountStatus: select(g("accountStatus")),
+    passwordStatus: optionKey("accounts", "passwordStatus", select(g("passwordStatus"))),
+    twoFactorStatus: optionKey("accounts", "twoFactorStatus", select(g("twoFactorStatus"))),
+    accountStatus: optionKey("accounts", "accountStatus", select(g("accountStatus"))),
     recovery: str(g("recovery")),
     passwordManagerRef: str(g("passwordManagerRef")),
     secret: str(g("secret")),

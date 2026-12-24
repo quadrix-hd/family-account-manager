@@ -56,9 +56,9 @@ export function computeStats(rows: AccountRow[], snap: Snapshot) {
     complete: active.filter((r) => r.issues.length === 0).length,
     incomplete: active.filter((r) => r.issues.length > 0).length,
     unknownEmail: active.filter((r) => !r.loginEmail.trim() && !r.username.trim()).length,
-    unknownPassword: active.filter((r) => !r.passwordStatus || r.passwordStatus === "Unbekannt").length,
+    unknownPassword: active.filter((r) => !r.passwordStatus || r.passwordStatus === "unknown").length,
     archived: rows.length - active.length,
-    twoFactorActive: active.filter((r) => r.twoFactorStatus === "Aktiv").length,
+    twoFactorActive: active.filter((r) => r.twoFactorStatus === "active").length,
   };
 }
 

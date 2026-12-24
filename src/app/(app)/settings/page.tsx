@@ -10,7 +10,7 @@ import { listSessions } from "@/lib/auth/session-store";
 import { LockKeyhole, MonitorSmartphone } from "lucide-react";
 import { baserow, BaserowError } from "@/lib/baserow/client";
 import { features, getFields, getSnapshot, tableId } from "@/lib/baserow/repository";
-import { expectedFields, schema, type TableKey } from "@/lib/baserow/schema";
+import { expectedFields, schema, tableName, type TableKey } from "@/lib/baserow/schema";
 import { ISSUE_KEYS, ISSUE_LABELS } from "@/lib/domain/completeness";
 import { appConfig, baserowEnv } from "@/lib/env";
 import { requireSession } from "@/lib/auth/session";
@@ -26,7 +26,7 @@ async function schemaCheck() {
     try {
       id = tableId(key);
     } catch {
-      out.push({ key, name: schema.tables[key].name, id: 0, missing: [], wrongType: [], error: "nicht konfiguriert (Table-ID fehlt in .env)" });
+      out.push({ key, name: tableName(key), id: 0, missing: [], wrongType: [], error: "nicht konfiguriert (Table-ID fehlt in .env)" });
       continue;
     }
     try {
@@ -39,9 +39,9 @@ async function schemaCheck() {
           if (!e.optional) missing.push(e.name);
         } else if (e.type !== "primary" && f.type !== e.type) wrongType.push(`${e.name} (${f.type} statt ${e.type})`);
       }
-      out.push({ key, name: schema.tables[key].name, id, missing, wrongType });
+      out.push({ key, name: tableName(key), id, missing, wrongType });
     } catch (err) {
-      out.push({ key, name: schema.tables[key].name, id, missing: [], wrongType: [], error: err instanceof BaserowError ? err.userMessage : "Fehler" });
+      out.push({ key, name: tableName(key), id, missing: [], wrongType: [], error: err instanceof BaserowError ? err.userMessage : "Fehler" });
     }
   }
   return out;

@@ -1,205 +1,252 @@
 {
-  "$comment": "Single source of truth für das Baserow-Schema. Wird vom Setup-Skript (scripts/setup-baserow.mjs) UND von der App (src/lib/baserow/schema.ts) gelesen. Feldnamen hier ändern = beide Seiten passen sich an.",
+  "$comment": "Single source of truth for the Baserow schema, read by scripts/setup-baserow.mjs AND the app (src/lib/baserow/schema.ts). Each name exists in German (name) and English (name_en); which one an installation uses is set by BASEROW_SCHEMA_LANG. Select options are identified by their language-neutral key.",
   "database": "Family Account Manager",
+  "database_en": "Family Account Manager",
   "tables": {
     "categories": {
       "name": "Kategorien",
+      "name_en": "Categories",
       "primary": {
         "key": "name",
-        "name": "Name"
+        "name": "Name",
+        "name_en": "Name"
       },
       "fields": [
         {
           "key": "description",
           "name": "Beschreibung",
+          "name_en": "Description",
           "type": "long_text"
         },
         {
           "key": "icon",
           "name": "Icon",
+          "name_en": "Icon",
           "type": "text"
         },
         {
           "key": "color",
           "name": "Farbe",
+          "name_en": "Color",
           "type": "text"
         }
       ]
     },
     "persons": {
       "name": "Personen",
+      "name_en": "People",
       "primary": {
         "key": "name",
-        "name": "Name"
+        "name": "Name",
+        "name_en": "Name"
       },
       "fields": [
         {
           "key": "personId",
           "name": "Personen-ID",
+          "name_en": "Person ID",
           "type": "autonumber",
           "optional": true
         },
         {
           "key": "avatar",
           "name": "Avatar",
+          "name_en": "Avatar",
           "type": "file"
         },
         {
           "key": "emails",
           "name": "E-Mail-Adressen",
+          "name_en": "Email addresses",
           "type": "long_text"
         },
         {
           "key": "phone",
           "name": "Telefonnummer",
+          "name_en": "Phone number",
           "type": "phone_number"
         },
         {
           "key": "relation",
           "name": "Beziehung",
+          "name_en": "Relationship",
           "type": "text"
         },
         {
           "key": "notes",
           "name": "Notizen",
+          "name_en": "Notes",
           "type": "long_text"
         }
       ]
     },
     "providers": {
       "name": "Anbieter",
+      "name_en": "Providers",
       "primary": {
         "key": "name",
-        "name": "Name"
+        "name": "Name",
+        "name_en": "Name"
       },
       "fields": [
         {
           "key": "website",
           "name": "Website",
+          "name_en": "Website",
           "type": "url"
         },
         {
           "key": "loginUrl",
           "name": "Login-URL",
+          "name_en": "Login URL",
           "type": "url"
         },
         {
           "key": "logo",
           "name": "Logo",
+          "name_en": "Logo",
           "type": "file"
         },
         {
           "key": "description",
           "name": "Beschreibung",
+          "name_en": "Description",
           "type": "long_text"
         },
         {
           "key": "notes",
           "name": "Notizen",
+          "name_en": "Notes",
           "type": "long_text"
         },
         {
           "key": "category",
           "name": "Kategorie",
+          "name_en": "Category",
           "type": "link_row",
           "target": "categories",
           "single": true,
           "related": {
             "key": "providers",
-            "name": "Anbieter"
+            "name": "Anbieter",
+            "name_en": "Providers"
           }
         }
       ]
     },
     "accounts": {
       "name": "Accounts",
+      "name_en": "Accounts",
       "primary": {
         "key": "name",
-        "name": "Account-Name"
+        "name": "Account-Name",
+        "name_en": "Account name"
       },
       "fields": [
         {
           "key": "accountId",
           "name": "Account-ID",
+          "name_en": "Account ID",
           "type": "autonumber",
           "optional": true
         },
         {
           "key": "provider",
           "name": "Anbieter",
+          "name_en": "Provider",
           "type": "link_row",
           "target": "providers",
           "single": true,
           "related": {
             "key": "accounts",
-            "name": "Accounts"
+            "name": "Accounts",
+            "name_en": "Accounts"
           }
         },
         {
           "key": "loginUrl",
           "name": "Login-URL",
+          "name_en": "Login URL",
           "type": "url"
         },
         {
           "key": "username",
           "name": "Benutzername",
+          "name_en": "Username",
           "type": "text"
         },
         {
           "key": "loginEmail",
           "name": "Login-E-Mail",
+          "name_en": "Login email",
           "type": "email"
         },
         {
           "key": "person",
           "name": "Person",
+          "name_en": "Person",
           "type": "link_row",
           "target": "persons",
           "single": true,
           "related": {
             "key": "accounts",
-            "name": "Accounts"
+            "name": "Accounts",
+            "name_en": "Accounts"
           }
         },
         {
           "key": "category",
           "name": "Kategorie",
+          "name_en": "Category",
           "type": "link_row",
           "target": "categories",
           "single": true,
           "related": {
             "key": "accounts",
-            "name": "Accounts"
+            "name": "Accounts",
+            "name_en": "Accounts"
           }
         },
         {
           "key": "customerNumber",
           "name": "Kunden-/Vertragsnummer",
+          "name_en": "Customer/contract number",
           "type": "text"
         },
         {
           "key": "passwordStatus",
           "name": "Passwortstatus",
+          "name_en": "Password status",
           "type": "single_select",
           "options": [
             {
+              "key": "known",
               "value": "Bekannt",
+              "value_en": "Known",
               "color": "green"
             },
             {
+              "key": "unknown",
               "value": "Unbekannt",
+              "value_en": "Unknown",
               "color": "red"
             },
             {
+              "key": "reset",
               "value": "Muss zurückgesetzt werden",
+              "value_en": "Needs reset",
               "color": "orange"
             },
             {
+              "key": "manager",
               "value": "Im Passwortmanager gespeichert",
+              "value_en": "Stored in password manager",
               "color": "blue"
             },
             {
+              "key": "vault",
               "value": "Im Tresor gespeichert",
+              "value_en": "Stored in vault",
               "color": "purple"
             }
           ]
@@ -207,18 +254,25 @@
         {
           "key": "twoFactorStatus",
           "name": "2FA-Status",
+          "name_en": "2FA status",
           "type": "single_select",
           "options": [
             {
+              "key": "active",
               "value": "Aktiv",
+              "value_en": "Active",
               "color": "green"
             },
             {
+              "key": "inactive",
               "value": "Inaktiv",
+              "value_en": "Inactive",
               "color": "orange"
             },
             {
+              "key": "unknown",
               "value": "Unbekannt",
+              "value_en": "Unknown",
               "color": "light-gray"
             }
           ]
@@ -226,26 +280,37 @@
         {
           "key": "accountStatus",
           "name": "Accountstatus",
+          "name_en": "Account status",
           "type": "single_select",
           "options": [
             {
+              "key": "active",
               "value": "Aktiv",
+              "value_en": "Active",
               "color": "green"
             },
             {
+              "key": "inactive",
               "value": "Inaktiv",
+              "value_en": "Inactive",
               "color": "light-gray"
             },
             {
+              "key": "locked",
               "value": "Gesperrt",
+              "value_en": "Locked",
               "color": "red"
             },
             {
+              "key": "unknown",
               "value": "Unbekannt",
+              "value_en": "Unknown",
               "color": "gray"
             },
             {
+              "key": "review",
               "value": "Wird überprüft",
+              "value_en": "Under review",
               "color": "yellow"
             }
           ]
@@ -253,112 +318,134 @@
         {
           "key": "recovery",
           "name": "Recovery-Methode",
+          "name_en": "Recovery method",
           "type": "long_text"
         },
         {
           "key": "passwordManagerRef",
           "name": "Passwortmanager-Verweis",
+          "name_en": "Password manager reference",
           "type": "text"
         },
         {
           "key": "secret",
           "name": "Tresor (verschlüsselt)",
+          "name_en": "Vault (encrypted)",
           "type": "long_text",
           "$comment": "Ende-zu-Ende-verschlüsselt im Browser (AES-256-GCM). Nicht von Hand bearbeiten."
         },
         {
           "key": "notes",
           "name": "Notizen",
+          "name_en": "Notes",
           "type": "long_text"
         },
         {
           "key": "archived",
           "name": "Archiviert",
+          "name_en": "Archived",
           "type": "boolean"
         },
         {
           "key": "createdAt",
           "name": "Erstellt am",
+          "name_en": "Created on",
           "type": "created_on"
         },
         {
           "key": "updatedAt",
           "name": "Zuletzt aktualisiert",
+          "name_en": "Last updated",
           "type": "last_modified"
         }
       ]
     },
     "shares": {
       "name": "Freigaben",
+      "name_en": "Shares",
       "optionalTable": true,
       "primary": {
         "key": "token",
-        "name": "Token"
+        "name": "Token",
+        "name_en": "Token"
       },
       "fields": [
         {
           "key": "label",
           "name": "Bezeichnung",
+          "name_en": "Label",
           "type": "text"
         },
         {
           "key": "accountRowId",
           "name": "Account-Zeile",
+          "name_en": "Account row",
           "type": "number"
         },
         {
           "key": "ciphertext",
           "name": "Chiffretext",
+          "name_en": "Ciphertext",
           "type": "long_text"
         },
         {
           "key": "passSalt",
           "name": "Passphrase-Salt",
+          "name_en": "Passphrase salt",
           "type": "text"
         },
         {
           "key": "expiresAt",
           "name": "Läuft ab",
+          "name_en": "Expires",
           "type": "date"
         },
         {
           "key": "maxViews",
           "name": "Max. Aufrufe",
+          "name_en": "Max views",
           "type": "number"
         },
         {
           "key": "views",
           "name": "Aufrufe",
+          "name_en": "Views",
           "type": "number"
         },
         {
           "key": "revoked",
           "name": "Widerrufen",
+          "name_en": "Revoked",
           "type": "boolean"
         },
         {
           "key": "lastViewedAt",
           "name": "Zuletzt geöffnet",
+          "name_en": "Last opened",
           "type": "date"
         },
         {
           "key": "createdAt",
           "name": "Erstellt am",
+          "name_en": "Created on",
           "type": "created_on"
         }
       ]
     },
     "system": {
       "name": "System",
+      "name_en": "System",
       "optionalTable": true,
       "primary": {
         "key": "key",
-        "name": "Schlüssel"
+        "name": "Schlüssel",
+        "name_en": "Key"
       },
       "fields": [
         {
           "key": "value",
           "name": "Wert",
+          "name_en": "Value",
           "type": "long_text"
         }
       ]
@@ -375,76 +462,112 @@
   "seed": {
     "categories": [
       {
+        "key": "email",
         "name": "E-Mail",
+        "name_en": "Email",
         "icon": "mail",
         "color": "blue",
-        "description": "E-Mail-Postfächer und Mail-Provider"
+        "description": "E-Mail-Postfächer und Mail-Provider",
+        "description_en": "Mailboxes and mail providers"
       },
       {
+        "key": "shopping",
         "name": "Shopping",
+        "name_en": "Shopping",
         "icon": "shopping-cart",
         "color": "amber",
-        "description": "Online-Shops und Marktplätze"
+        "description": "Online-Shops und Marktplätze",
+        "description_en": "Online shops and marketplaces"
       },
       {
+        "key": "streaming",
         "name": "Streaming",
+        "name_en": "Streaming",
         "icon": "tv",
         "color": "rose",
-        "description": "Video-, Musik- und Podcast-Dienste"
+        "description": "Video-, Musik- und Podcast-Dienste",
+        "description_en": "Video, music and podcast services"
       },
       {
+        "key": "insurance",
         "name": "Versicherungen",
+        "name_en": "Insurance",
         "icon": "shield",
         "color": "emerald",
-        "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw."
+        "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw.",
+        "description_en": "Health, liability, car insurance etc."
       },
       {
+        "key": "banking",
         "name": "Banken",
+        "name_en": "Banking",
         "icon": "landmark",
         "color": "teal",
-        "description": "Girokonten, Kreditkarten, Depots"
+        "description": "Girokonten, Kreditkarten, Depots",
+        "description_en": "Bank accounts, credit cards, brokerage"
       },
       {
+        "key": "government",
         "name": "Behörden",
+        "name_en": "Government",
         "icon": "building-2",
         "color": "slate",
-        "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung"
+        "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung",
+        "description_en": "Public authorities, tax office, pension insurance"
       },
       {
+        "key": "mobile",
         "name": "Mobilfunk",
+        "name_en": "Mobile",
         "icon": "smartphone",
         "color": "violet",
-        "description": "Handyverträge und Prepaid"
+        "description": "Handyverträge und Prepaid",
+        "description_en": "Phone contracts and prepaid"
       },
       {
+        "key": "internet",
         "name": "Internet",
+        "name_en": "Internet",
         "icon": "wifi",
         "color": "sky",
-        "description": "Internet- und Festnetzanschluss"
+        "description": "Internet- und Festnetzanschluss",
+        "description_en": "Internet and landline"
       },
       {
+        "key": "smarthome",
         "name": "Smart Home",
+        "name_en": "Smart Home",
         "icon": "house",
         "color": "lime",
-        "description": "Smart-Home-Geräte und Apps"
+        "description": "Smart-Home-Geräte und Apps",
+        "description_en": "Smart home devices and apps"
       },
       {
+        "key": "social",
         "name": "Social Media",
+        "name_en": "Social Media",
         "icon": "users",
         "color": "pink",
-        "description": "Soziale Netzwerke und Messenger"
+        "description": "Soziale Netzwerke und Messenger",
+        "description_en": "Social networks and messengers"
       },
       {
+        "key": "gaming",
         "name": "Gaming",
+        "name_en": "Gaming",
         "icon": "gamepad-2",
         "color": "indigo",
-        "description": "Spieleplattformen und Konsolen"
+        "description": "Spieleplattformen und Konsolen",
+        "description_en": "Gaming platforms and consoles"
       },
       {
+        "key": "other",
         "name": "Sonstiges",
+        "name_en": "Other",
         "icon": "folder",
         "color": "zinc",
-        "description": "Alles andere"
+        "description": "Alles andere",
+        "description_en": "Everything else"
       }
     ]
   }

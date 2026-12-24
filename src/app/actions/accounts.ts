@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { guarded } from "./_util";
 import { createRow, deleteRows, features, getSnapshot, listShares, updateRow, updateRows, updateShare, type FieldPatch } from "@/lib/baserow/repository";
-import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
+import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import { accountSchema, fieldErrors, formToObject, idListSchema } from "@/lib/domain/validation";
 import type { ActionResult } from "@/lib/types";
 
@@ -40,7 +40,7 @@ export async function duplicateAccount(id: number): Promise<ActionResult<{ id: n
       loginEmail: a.loginEmail,
       customerNumber: "",
       // Geheimnisse werden nicht kopiert (an die Zeilen-ID gebunden) → Status nicht mitnehmen
-      passwordStatus: a.passwordStatus === "Im Tresor gespeichert" ? null : a.passwordStatus,
+      passwordStatus: a.passwordStatus === "vault" ? null : a.passwordStatus,
       twoFactorStatus: a.twoFactorStatus,
       accountStatus: a.accountStatus,
       recovery: a.recovery,
@@ -77,9 +77,9 @@ const bulkSchema = z
     person: z.number().int().positive().nullable().optional(),
     category: z.number().int().positive().nullable().optional(),
     provider: z.number().int().positive().nullable().optional(),
-    accountStatus: z.enum(ACCOUNT_STATUS as [string, ...string[]]).optional(),
-    passwordStatus: z.enum(PASSWORD_STATUS as [string, ...string[]]).optional(),
-    twoFactorStatus: z.enum(TWO_FACTOR_STATUS as [string, ...string[]]).optional(),
+    accountStatus: z.enum(ACCOUNT_STATUS).optional(),
+    passwordStatus: z.enum(PASSWORD_STATUS).optional(),
+    twoFactorStatus: z.enum(TWO_FACTOR_STATUS).optional(),
   })
   .strict();
 

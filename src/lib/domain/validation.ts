@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
+import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 
 /** Eingabevalidierung für alle Formulare (Server Actions). */
 const trimmed = (max = 500) => z.string().trim().max(max, `maximal ${max} Zeichen`);
@@ -8,7 +8,7 @@ const optionalId = z
   .union([z.literal(""), z.coerce.number().int().positive()])
   .optional()
   .transform((v) => (v === "" || v === undefined ? null : v));
-const optionalEnum = (values: string[]) =>
+const optionalEnum = (values: readonly string[]) =>
   z
     .string()
     .optional()

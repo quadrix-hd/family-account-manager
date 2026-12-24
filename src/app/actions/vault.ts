@@ -67,8 +67,8 @@ export async function saveAccountSecret(id: number, secret: string, hasPassword:
     const acc = (await getSnapshot()).accounts.find((a) => a.id === rowId);
     if (!acc) return { ok: false, error: "Account nicht gefunden" };
     const patch: Record<string, string> = { secret: env };
-    if (hasPassword && env && acc.passwordStatus !== "Muss zurückgesetzt werden") patch.passwordStatus = "Im Tresor gespeichert";
-    if ((!hasPassword || !env) && acc.passwordStatus === "Im Tresor gespeichert") patch.passwordStatus = "Unbekannt";
+    if (hasPassword && env && acc.passwordStatus !== "reset") patch.passwordStatus = "vault";
+    if ((!hasPassword || !env) && acc.passwordStatus === "vault") patch.passwordStatus = "unknown";
     await updateRow("accounts", rowId, patch);
     return { ok: true, message: "Zugangsdaten verschlüsselt gespeichert" };
   });
@@ -79,10 +79,10 @@ const batchSchema = z.array(z.object({ id: z.number().int().positive(), secret: 
 export async function saveSecretsBatch(items: z.input<typeof batchSchema>): Promise<ActionResult<{ count: number }>> {
   return guarded(async () => {
     const list = batchSchema.parse(items);
-    const keep = new Set((await getSnapshot()).accounts.filter((a) => a.passwordStatus === "Muss zurückgesetzt werden").map((a) => a.id));
+    const keep = new Set((await getSnapshot()).accounts.filter((a) => a.passwordStatus === "reset").map((a) => a.id));
     const withPw = list.filter((i) => i.hasPassword && !keep.has(i.id)).map((i) => i.id);
     await updateSecrets(list.map((i) => ({ id: i.id, secret: i.secret })));
-    if (withPw.length) await updateRows("accounts", withPw, { passwordStatus: "Im Tresor gespeichert" });
+    if (withPw.length) await updateRows("accounts", withPw, { passwordStatus: "vault" });
     return { ok: true, data: { count: list.length } };
   });
 }

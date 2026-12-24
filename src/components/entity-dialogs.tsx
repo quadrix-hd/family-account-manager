@@ -13,7 +13,7 @@ import { Field, Input, NativeSelect, Textarea } from "./ui/input";
 import { CATEGORY_COLORS, CATEGORY_ICONS, CategoryIcon } from "./category-icon";
 import { EntityAvatar } from "./entity-avatar";
 import { cn } from "@/lib/utils";
-import { PROVIDER_CATALOG, findCatalogByName } from "@/lib/catalog/providers";
+import { PROVIDER_CATALOG, findCatalogByName, matchCategory } from "@/lib/catalog/providers";
 
 type SaveFn = (prev: unknown, fd: FormData) => Promise<ActionResult<{ id: number }>>;
 
@@ -203,7 +203,7 @@ export function ProviderDialog({
     if (!c) return;
     if (!website) setWebsite(c.website);
     if (!loginUrl && c.loginUrl) setLoginUrl(c.loginUrl);
-    const cat = categories.find((x) => x.name.toLowerCase() === c.category.toLowerCase());
+    const cat = matchCategory(categories, c.category);
     if (!category && cat) setCategory(String(cat.id));
   };
   const { action, pending, err } = useSave(saveProvider.bind(null, provider?.id ?? null), () => {

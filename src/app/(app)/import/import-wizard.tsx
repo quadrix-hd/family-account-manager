@@ -6,6 +6,7 @@ import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CircleCheck, FileUp, Info, KeyRound, Loader2, LockKeyhole, ShieldCheck, Sparkles, TriangleAlert, Upload } from "lucide-react";
 import { parseCsv, toRecords } from "@/lib/import/csv";
+import { matchCategory } from "@/lib/catalog/providers";
 import { buildPlan, type CategoryOpt, type ExistingAccount, type ExistingProvider, type PlanRow } from "@/lib/import/plan";
 import { importAccounts } from "@/app/actions/import";
 import { saveSecretsBatch } from "@/app/actions/vault";
@@ -93,7 +94,7 @@ export function ImportWizard({ vaultEnabled, persons, categories, providers, acc
       const toCreate = selected.filter((r) => r.action === "create");
       const provMap = new Map<string, Extract<PlanRow["provider"], { kind: "new" }>>();
       for (const r of toCreate) if (r.provider.kind === "new") provMap.set(r.provider.key, r.provider);
-      const catId = (name: string) => categories.find((c) => c.name.toLowerCase() === name.toLowerCase())?.id ?? null;
+      const catId = (name: string) => matchCategory(categories, name)?.id ?? null;
       let created: { key: string; id: number }[] = [];
       let providersCreated = 0;
       if (toCreate.length) {

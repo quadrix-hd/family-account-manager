@@ -10,7 +10,7 @@ import { saveAccountSecret } from "@/app/actions/vault";
 import { SecretEditor, isSecretEmpty, useSecretEditor } from "./vault/secret-editor";
 import { useVault } from "./vault/vault-provider";
 import { isValidTotp } from "@/lib/crypto/totp";
-import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
+import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import type { Account, ActionResult } from "@/lib/types";
 import type { LookupOptions } from "@/lib/domain/view-models";
 import { Button } from "./ui/button";
@@ -131,7 +131,7 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
           </NativeSelect>
         </Field>
         <Field label="Accountstatus" htmlFor="accountStatus">
-          <NativeSelect id="accountStatus" name="accountStatus" defaultValue={account?.accountStatus ?? "Aktiv"}>
+          <NativeSelect id="accountStatus" name="accountStatus" defaultValue={account?.accountStatus ?? "active"}>
             <option value="">– nicht gesetzt –</option>
             {ACCOUNT_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
           </NativeSelect>

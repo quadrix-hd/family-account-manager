@@ -1,8 +1,11 @@
+import schemaJson from "../../../schema/baserow-schema.json";
+
 /**
- * Eingebauter Anbieter-Katalog (Deutschland-Fokus). Dient für:
- *  - Import: Domain → Anbieter + Kategorie erkennen
- *  - Anbieter-Dialog: Vorschläge mit Website/Login-URL
- * Kategorie-Namen entsprechen den Standard-Kategorien aus schema/baserow-schema.json.
+ * Built-in provider catalog (focus on Germany/EU). Used for:
+ *  - import: domain → provider + category
+ *  - provider dialog: suggestions with website/login URL
+ * Category names are the German names of the default categories in schema/baserow-schema.json;
+ * matchCategory() also finds their English counterparts.
  */
 export type CatalogEntry = { name: string; domains: string[]; website: string; loginUrl?: string; category: string };
 
@@ -249,4 +252,14 @@ export function findCatalogByName(name: string): CatalogEntry | undefined {
 export function nameFromDomain(host: string): string {
   const label = registrableDomain(host).split(".")[0];
   return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+const SEED_CATEGORIES = (schemaJson as { seed: { categories: { name: string; name_en: string }[] } }).seed.categories;
+
+/** Finds the existing category for a catalog category name – in German or English. */
+export function matchCategory<T extends { name: string }>(categories: T[], catalogCategory: string): T | undefined {
+  if (!catalogCategory) return undefined;
+  const seed = SEED_CATEGORIES.find((c) => c.name.toLowerCase() === catalogCategory.toLowerCase());
+  const names = new Set([catalogCategory, seed?.name, seed?.name_en].filter(Boolean).map((n) => n!.toLowerCase()));
+  return categories.find((c) => names.has(c.name.trim().toLowerCase()));
 }

@@ -11,7 +11,7 @@ import {
 import { cn, relativeTime } from "@/lib/utils";
 import { matches } from "@/lib/domain/search";
 import { ISSUE_KEYS, ISSUE_LABELS } from "@/lib/domain/completeness";
-import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/baserow/schema";
+import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import type { AccountRow, LookupOptions } from "@/lib/domain/view-models";
 import { bulkUpdateAccounts, deleteAccounts, duplicateAccount, setArchived } from "@/app/actions/accounts";
 import { Button } from "./ui/button";

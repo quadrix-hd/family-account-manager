@@ -21,7 +21,7 @@ export function accountIssues(
   const on = (k: IssueKey) => !disabled.includes(k);
   // Meist gibt es nur eines von beiden – fehlen beide, ist der Login unbekannt
   if (on("login") && !a.loginEmail.trim() && !a.username.trim()) out.push("login");
-  if (on("password") && !a.hasSecret && (!a.passwordStatus || a.passwordStatus === "Unbekannt")) out.push("password");
+  if (on("password") && !a.hasSecret && (!a.passwordStatus || a.passwordStatus === "unknown")) out.push("password");
   if (on("owner") && !a.person) out.push("owner");
   if (on("recovery") && !a.recovery.trim()) out.push("recovery");
   const prov = a.provider ? providerById?.get(a.provider.id) : undefined;

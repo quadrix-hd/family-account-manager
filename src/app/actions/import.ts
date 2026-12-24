@@ -54,7 +54,7 @@ export async function importAccounts(input: z.input<typeof schema>): Promise<Act
         loginEmail: a.loginEmail,
         username: a.username,
         loginUrl: a.loginUrl,
-        accountStatus: "Aktiv",
+        accountStatus: "active",
       })),
     );
     return {

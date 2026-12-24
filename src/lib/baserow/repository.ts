@@ -1,7 +1,7 @@
 import "server-only";
 import { baserow, type BaserowField } from "./client";
 import { toAccount, toCategory, toPerson, toProvider, toShare, type RawRow } from "./mappers";
-import { fieldName, type TableKey } from "./schema";
+import { fieldName, optionValues, type TableKey } from "./schema";
 import { appConfig, baserowEnv } from "@/lib/env";
 import type { Share, Snapshot } from "@/lib/types";
 
@@ -99,17 +99,21 @@ export async function getFields(t: TableKey, force = false): Promise<BaserowFiel
   return fields;
 }
 
-/** Wandelt einen Select-Wert (Text) in die Baserow-Options-ID um. */
+/** Converts an option key (e.g. "vault") into the Baserow option ID – matches the German or English value. */
 async function selectId(t: TableKey, key: string, value: string | null | undefined): Promise<number | null> {
   if (!value) return null;
   const name = fieldName(t, key);
-  let field = (await getFields(t)).find((f) => f.name === name);
-  let opt = field?.select_options?.find((o) => o.value === value);
-  if (!opt) {
-    field = (await getFields(t, true)).find((f) => f.name === name);
-    opt = field?.select_options?.find((o) => o.value === value);
-  }
-  if (!opt) throw new Error(`Option "${value}" existiert im Feld "${name}" nicht.`);
+  const candidates = optionValues(t, key, value).map((v) => v.toLowerCase());
+  const find = (fields: BaserowField[]) => {
+    const opts = fields.find((f) => f.name === name)?.select_options ?? [];
+    for (const c of candidates) {
+      const o = opts.find((x) => x.value.trim().toLowerCase() === c);
+      if (o) return o;
+    }
+    return undefined;
+  };
+  const opt = find(await getFields(t)) ?? find(await getFields(t, true));
+  if (!opt) throw new Error(`Option "${value}" does not exist in field "${name}".`);
   return opt.id;
 }
 
