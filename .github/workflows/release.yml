@@ -2,7 +2,7 @@ name: Release image
 
 # Builds the dashboard image and publishes it to GitHub Container Registry (ghcr.io),
 # so installations only need `docker compose pull` – no local build.
-#   main  → :latest, :<version from package.json>, :<major.minor>, :sha-<commit>
+#   main  → :<version from package.json>, :<major.minor>, :sha-<commit>
 #   v* tag → :<version>, :<major.minor>
 
 on:

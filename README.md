@@ -199,7 +199,7 @@ Restore, cron and server migration: [docs/03-backup-maintenance.md](docs/03-back
 | `COMPLETENESS_IGNORE` | | Disable gap checks, e.g. `recovery,loginUrl` (possible: `login,password,owner,recovery,loginUrl`) |
 | `CACHE_TTL_SECONDS` | | Cache for Baserow data (default 30) |
 | `TZ` | | Time zone, default `Europe/Berlin` |
-| `DASHBOARD_IMAGE` | | Docker image, default `ghcr.io/quadrix-hd/family-account-manager:latest` – pin a version like `:1.3.1` |
+| `DASHBOARD_IMAGE` | | Docker image, default `ghcr.io/quadrix-hd/family-account-manager:1.3` – pin a version like `:1.3.2` |
 
 All variables with comments: [`.env.example`](.env.example)
 

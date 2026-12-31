@@ -199,7 +199,7 @@ Restore, Cron und Serverumzug: [docs/de/03-backup-wartung.md](docs/de/03-backup-
 | `APP_LOCALE` | | Standardsprache der Oberfläche (`de`\|`en`). Ohne Angabe: Browsersprache, Fallback Englisch. Benutzer können per Sprachumschalter wechseln |
 | `BASEROW_SCHEMA_LANG` | | Sprache der Tabellen-/Feldnamen in Baserow (`de`\|`en`, Standard `de`), gibt das Setup-Skript aus |
 | `TZ` | | Zeitzone, Standard `Europe/Berlin` |
-| `DASHBOARD_IMAGE` | | Docker-Image, Standard `ghcr.io/quadrix-hd/family-account-manager:latest` – feste Version z. B. `:1.3.1` |
+| `DASHBOARD_IMAGE` | | Docker-Image, Standard `ghcr.io/quadrix-hd/family-account-manager:1.3` – feste Version z. B. `:1.3.2` |
 
 Alle Variablen mit Kommentaren: [`.env.example`](.env.example)
 
