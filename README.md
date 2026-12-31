@@ -1,16 +1,16 @@
 <div align="center">
 
-<img src="src/app/icon.svg" width="72" alt="Logo" />
+<img src="web/public/favicon.svg" width="72" alt="Logo" />
 
 # Family Account Manager
 
 **A self-hosted dashboard for all of your family's accounts, logins and digital access –<br/>with an end-to-end encrypted vault and one-time share links.**
 
 [![CI](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.3.1-8b5cf6)
-![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
-![Baserow](https://img.shields.io/badge/Baserow-3.0-5190ef)
-![Docker](https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white)
+[![Release image](https://github.com/quadrix-hd/family-account-manager/actions/workflows/release.yml/badge.svg)](https://github.com/quadrix-hd/family-account-manager/pkgs/container/family-account-manager)
+![Version](https://img.shields.io/badge/version-2.0.0-8b5cf6)
+![Go](https://img.shields.io/badge/Go-1.24-00add8?logo=go&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-amd64%20%7C%20arm64-2496ed?logo=docker&logoColor=white)
 ![Selfhosted](https://img.shields.io/badge/selfhosted-100%25-22c55e)
 
 🇩🇪 [Deutsche Version](README.de.md)
@@ -24,8 +24,14 @@
 ## Why?
 
 Who has which account, with which email address, where is the password, is 2FA enabled, and how do you get back in when something goes wrong?
-Family Account Manager answers these questions in **one** place. [Baserow](https://baserow.io) is the database,
-the dashboard is a fast interface on top of it. Everything runs on your own server.
+Family Account Manager answers these questions in **one** place – on your own server.
+
+**Version 2** is a complete rewrite: a single Go binary with the web UI built in, all data encrypted at rest,
+installed with one command and configured in the browser. No external database, ~20 MB image, a few dozen MB of RAM.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh | sh
+```
 
 ## Features
 
@@ -34,14 +40,27 @@ the dashboard is a fast interface on top of it. Everything runs on your own serv
 | 📊 **Dashboard** | Key figures, recently edited, incomplete accounts, accounts per person |
 | 🗂️ **Accounts** | Table or card view, search, filters, sorting, bulk actions, duplicate, archive |
 | 👨‍👩‍👧 **Master data** | Family members (avatar), providers (logo, login URL), categories (icon + color) |
-| 🔐 **Vault (E2E)** | Password, 2FA secret with live code and secret note – encrypted in the browser (Argon2id + AES-256-GCM). The server and Baserow only ever see ciphertext |
+| 🔐 **Vault (E2E)** | Password, 2FA secret with live code and secret note – encrypted in the browser (Argon2id + AES-256-GCM). The server only ever sees ciphertext |
 | 🔗 **Share links** | Share credentials via link – end-to-end encrypted, with expiry, one-time access, optional passphrase and revocation |
 | 📥 **Import** | Chrome, Edge, Brave, Firefox, Safari/iCloud and Bitwarden (CSV) including encrypted passwords, with preview and duplicate detection |
 | 🏷️ **Provider catalog** | 180+ common services (Germany/EU focus) with domain detection, login URL and category |
 | 🧩 **Gap detection** | Finds missing information: login, password, owner, recovery, login URL |
 | ⌨️ **Command palette** | Global search with <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> |
-| 🌍 **Languages** | UI in English and German, switchable per user; Baserow schema with English or German table and field names |
+| 🌍 **Languages** | UI in English and German, switchable per user |
 | 🌗 **UI** | Dark (default) and light mode, responsive with mobile drawer |
+
+**New in v2**
+
+| | |
+|---|---|
+| 📦 **Single container** | One static Go binary (standard library only) with the web UI embedded. No Baserow, no PostgreSQL, no Redis |
+| 🔒 **Encrypted at rest** | All data – metadata, images, sessions, audit log – in one AES-256-GCM encrypted store file |
+| 🧙 **Setup wizard** | One-command install, then admin account, app name, public URL and language in the browser |
+| 📱 **TOTP login** | Optional two-factor login with authenticator app and recovery codes |
+| 🧾 **Audit log** | Logins, failed attempts, share link access, backups, settings changes |
+| 🖥️ **Session management** | See and revoke active sessions, sign out everywhere else |
+| 💾 **Backups** | Passphrase-encrypted backup download and restore in the UI, plus automatic hourly snapshots |
+| 🔁 **v1 migration** | Imports everything from a v1 installation (Baserow) in the setup wizard – the vault opens with the same master password |
 
 ## Screenshots
 
@@ -69,203 +88,187 @@ the dashboard is a fast interface on top of it. Everything runs on your own serv
 ## Architecture
 
 ```
- Browser ──HTTPS──▶ Reverse proxy (Pangolin / Caddy / NPM / Traefik)
-                        │
-                        ▼
-              ┌───────────────────┐  Docker network  ┌──────────────────────────┐
-              │  Dashboard        │  baserow-shared  │  Baserow 3.0             │
-              │  Next.js 16       │ ───── REST ────▶ │  + PostgreSQL 16 + Redis │
-              │  (Node, non-root) │   DB token       │                          │
-              └───────────────────┘                  └──────────────────────────┘
-          Vault cryptography runs in the browser only – the server stores nothing but ciphertext.
+ Browser ──HTTPS──▶ Reverse proxy (Caddy / NPM / Traefik / Pangolin)
+   │                     │
+   │                     ▼  127.0.0.1:3000
+   │        ┌──────────────────────────────────────────────┐
+   │        │  fam – one Go binary (distroless, uid 65532) │
+   │        │  ├─ embedded React SPA                       │
+   │        │  ├─ JSON API (sessions, CSRF, rate limits)   │
+   │        │  └─ encrypted store ─── AES-256-GCM ───┐     │
+   │        └────────────────────────────────────────│─────┘
+   │                                                 ▼
+   │                         ./data/store.fam · media/ · snapshots/
+   │                         (key: FAM_SECRET_KEY in .env – kept separately)
+   │
+   └─ Vault: Argon2id + AES-256-GCM in the browser – the server stores only ciphertext.
 ```
 
-- **Baserow** is the single source of truth; the schema is defined in [`schema/baserow-schema.json`](schema/baserow-schema.json) and created by a script.
-- The **API token** stays on the server and is restricted to this one database.
-- Cryptography, sessions, CSP and threat model in detail: [docs/05-architecture-security.md](docs/05-architecture-security.md)
+- **One process, one file:** the whole data set is held in memory and written atomically (write → fsync → rename) to `store.fam`.
+- **Two layers of encryption:** the store is encrypted at rest with a key derived from `FAM_SECRET_KEY`; passwords, 2FA secrets and secret notes are additionally end-to-end encrypted in the browser with your master password.
+- Details, threat model and crypto design: [docs/05-architecture-security.md](docs/05-architecture-security.md)
 
-## Installation
+## Quick start
 
-**Requirements:** a Linux server with Docker and the Compose plugin, and a (sub)domain with a reverse proxy for HTTPS.
-
-### 1. Get the repository
+**Requirements:** a Linux server (amd64 or arm64). Docker is installed by the script if you want.
 
 ```bash
-sudo git clone https://github.com/quadrix-hd/family-account-manager.git /opt/family-account-manager
-cd /opt/family-account-manager
-docker network create baserow-shared        # shared network for dashboard + Baserow (once)
+curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh | sh
 ```
 
-### 2. Start Baserow
+The installer
 
-Use the bundled Compose file or attach an existing Baserow instance (≥ 3.0) to the `baserow-shared` network.
-
-```bash
-cd infrastructure/baserow
-cp .env.example .env && chmod 600 .env       # set passwords, SECRET_KEY and BASEROW_PUBLIC_URL
-docker compose up -d
-docker compose logs -f baserow               # wait for "Baserow is now available"
-```
-
-Then open Baserow in your browser and register the admin account.
-
-### 3. Configure the dashboard
-
-```bash
-cd /opt/family-account-manager
-cp .env.example .env && chmod 600 .env
-docker compose pull                          # prebuilt image from ghcr.io – no local build needed
-
-# Hash the login password → add ADMIN_PASSWORD_HASH and SESSION_SECRET to .env
-docker compose run --rm -it dashboard node scripts/hash-password.mjs
-
-# Create database, tables, fields and a restricted API token (English table/field names)
-# → add the printed BASEROW_*_TABLE_ID, BASEROW_SCHEMA_LANG and BASEROW_API_TOKEN to .env
-docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --lang en
-```
-
-`--lang en` is recommended for English installations. Without it, tables and fields get German names (`BASEROW_SCHEMA_LANG=de`).
-
-Also set in `.env`:
-
-```env
-PUBLIC_URL=https://accounts.example.com   # public address (used for share links)
-TRUST_PROXY_HOPS=1                        # number of reverse proxies in front
-APP_LOCALE=en                             # optional: default UI language (en|de)
-```
-
-### 4. Start
-
-```bash
-docker compose up -d
-docker compose run --rm dashboard node scripts/seed-providers.mjs   # optional: add 180+ providers
-curl -s http://127.0.0.1:3000/api/health                            # {"status":"ok"}
-```
-
-### 5. Reverse proxy
-
-Point your domain to `http://<server>:3000`. If an SSO/auth layer sits in front, `/s/*`, `/api/share/open`
-and `/_next/*` must be reachable **without** SSO, otherwise share links will not work.
-Examples for Pangolin, Caddy and Nginx Proxy Manager: [docs/04-reverse-proxy-network.md](docs/04-reverse-proxy-network.md)
+1. checks for Docker and the Compose plugin (and offers to install Docker),
+2. asks for the install directory (default `/opt/family-account-manager`), bind address, port, reverse proxy and time zone,
+3. writes `docker-compose.yml` and a `.env` with a freshly generated encryption key (`chmod 600`),
+4. creates `data/` owned by the container user (uid 65532), pulls the image and starts it,
+5. prints a one-time link like `http://<server>:3000/setup?token=…` – open it and finish the **setup wizard** in your browser.
 
 > [!IMPORTANT]
-> Expose port 3000 (and Baserow's 8080) to the reverse proxy only – via binding (`DASHBOARD_BIND`) **and** firewall.
-> Directly reachable ports bypass SSO and the IP-based login lockout.
+> Back up the `FAM_SECRET_KEY` from `.env` **separately** from your data (e.g. in a password manager). Without it, `./data` cannot be decrypted.
 
-The detailed step-by-step guide is in **[docs/01-installation.md](docs/01-installation.md)**.
+Want to read the script first? `curl -fsSLO https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh && less install.sh && sh install.sh`.
+Unattended installs: `FAM_NONINTERACTIVE=1 FAM_DIR=/opt/fam FAM_PORT=3000 FAM_BIND=127.0.0.1 sh install.sh` – see [docs/01-installation.md](docs/01-installation.md).
+
+### Manual install (Docker Compose)
+
+```bash
+sudo mkdir -p /opt/family-account-manager && cd /opt/family-account-manager
+sudo curl -fsSLO https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/docker-compose.yml
+sudo curl -fsSL -o .env https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/.env.example
+sudo sed -i "s|^FAM_SECRET_KEY=.*|FAM_SECRET_KEY=$(openssl rand -base64 32)|" .env && sudo chmod 600 .env
+sudo mkdir -p data && sudo chown 65532:65532 data && sudo chmod 700 data
+sudo docker compose up -d
+sudo cat data/setup-token        # → open http://127.0.0.1:3000/setup?token=<token>
+```
+
+### Reverse proxy
+
+Put the app behind a reverse proxy with HTTPS and keep port 3000 bound to `127.0.0.1` (or firewalled).
+If an SSO/auth layer sits in front, these paths must stay reachable **without** SSO for share links to work:
+`/s/*`, `/api/public/*`, `/assets/*`, `/favicon.svg`, `/theme-init.js`, `/api/config`.
+Examples for Caddy, Nginx Proxy Manager, Traefik and Pangolin: [docs/04-reverse-proxy.md](docs/04-reverse-proxy.md)
 
 ## Updating
 
 ```bash
-cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # back up first
 cd /opt/family-account-manager
-git pull                                     # only needed for docs/compose changes
-docker compose pull
-docker compose run --rm dashboard node scripts/setup-baserow.mjs --no-token   # add new fields/tables (only when the schema changed)
-docker compose up -d
+sudo docker compose pull && sudo docker compose up -d
 ```
 
-Version-specific notes: [docs/06-updating.md](docs/06-updating.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
+Or simply run the installer again – it detects the existing installation and updates it.
+Pin a version with `FAM_IMAGE=ghcr.io/quadrix-hd/family-account-manager:2.0.0` in `.env`.
+Version notes: [docs/06-updating.md](docs/06-updating.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 
-> [!TIP]
-> Images for `linux/amd64` and `linux/arm64` are published to `ghcr.io/quadrix-hd/family-account-manager` on every release.
-> To build the image yourself instead: `docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build`
+> [!WARNING]
+> **Still running v1 (Baserow)?** Do not just pull `:latest` – it is v2 now and does not read the v1 configuration.
+> Pin `DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3` in your v1 `.env` and follow the
+> [migration guide](docs/07-migration-from-v1.md).
 
 ## Backup
 
-```bash
-cp infrastructure/baserow/{backup,restore}.sh /opt/baserow/     # into the directory of your Baserow Compose file
-cd /opt/baserow
-age-keygen -o ~/age-key.txt                                     # once, keep the key offline
-BACKUP_AGE_RECIPIENT=$(grep -o 'age1[0-9a-z]*' ~/age-key.txt) ./backup.sh
-```
+Two complementary ways, both described in [docs/03-backup-restore.md](docs/03-backup-restore.md):
 
-Backups contain the Postgres dump, Baserow data, `.env` and the Compose file – encrypted with age or GPG.
-Restore, cron and server migration: [docs/03-backup-maintenance.md](docs/03-backup-maintenance.md)
+- **In the app:** *Settings → Backup* downloads a `.fambak` file encrypted with a passphrase of your choice. It can be restored on any installation, independent of the server key.
+- **On the server:** copy the `data/` directory (store, images, snapshots). It is encrypted with `FAM_SECRET_KEY`, so keep a copy of `.env` (or at least the key) **in a different place** – data and key together are needed for a restore, and should never sit in the same backup.
+
+In addition, the app keeps hourly snapshots of the store in `data/snapshots/` (last 48).
 
 ## Configuration
 
-| Variable | Required | Description |
-|---|:-:|---|
-| `BASEROW_URL` | ✓ | Internal Baserow address, default `http://baserow` |
-| `BASEROW_API_TOKEN` | ✓ | Database token (created by the setup script) |
-| `BASEROW_*_TABLE_ID` | ✓ | IDs of Accounts, Persons, Categories, Providers (+ Shares, System for vault/share links) |
-| `ADMIN_USERNAME` / `ADMIN_PASSWORD_HASH` | ✓ | Login (hash via `hash-password.mjs`) |
-| `SESSION_SECRET` | ✓ | At least 32 characters, signs the sessions |
-| `PUBLIC_URL` | | Public address for share links |
-| `TRUST_PROXY_HOPS` | | Number of reverse proxies in front of the dashboard (default 1) |
-| `APP_LOCALE` | | Default UI language (`en`\|`de`). If unset: browser language, falling back to English. Users can switch with the language switcher |
-| `BASEROW_SCHEMA_LANG` | | Language of the Baserow table/field names (`en`\|`de`, default `de`), printed by the setup script |
-| `COMPLETENESS_IGNORE` | | Disable gap checks, e.g. `recovery,loginUrl` (possible: `login,password,owner,recovery,loginUrl`) |
-| `CACHE_TTL_SECONDS` | | Cache for Baserow data (default 30) |
-| `TZ` | | Time zone, default `Europe/Berlin` |
-| `DASHBOARD_IMAGE` | | Docker image, default `ghcr.io/quadrix-hd/family-account-manager:latest` – pin a version like `:1.3.1` |
+Only infrastructure settings are environment variables (in `.env`). App name, public URL, default language, completeness rules,
+vault auto-lock, users and 2FA are configured in the browser.
 
-All variables with comments: [`.env.example`](.env.example)
+| Variable | Default | Description |
+|---|---|---|
+| `FAM_SECRET_KEY` | – | **Required.** 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts the store at rest. Never change it on an existing installation |
+| `FAM_BIND` | `127.0.0.1` | Host address the port is published on (Compose) |
+| `FAM_PORT` | `3000` | Host port (Compose) |
+| `FAM_TRUST_PROXY_HOPS` | `1` | Number of reverse proxies in front – used for the client IP in rate limits. `0` = no proxy |
+| `FAM_COOKIE_SECURE` | `auto` | `Secure` cookie flag: `auto` (when served via HTTPS), `true`, `false` |
+| `FAM_SESSION_MAX_AGE` | `168h` | Absolute session lifetime |
+| `FAM_SESSION_IDLE` | `24h` | Idle timeout |
+| `FAM_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (JSON logs, no secrets) |
+| `TZ` | `Europe/Berlin` | Time zone |
+| `FAM_IMAGE` | `…:latest` | Docker image – pin a version like `ghcr.io/quadrix-hd/family-account-manager:2.0.0` |
+| `FAM_DATA_DIR` / `FAM_LISTEN` | `/data` / `:3000` | Set in the image; only relevant when running the binary without Docker |
+
+All options with comments: [`.env.example`](.env.example) · Details: [docs/02-configuration.md](docs/02-configuration.md)
 
 ## Security at a glance
 
+- **Encryption at rest:** the whole store and every uploaded image are encrypted with AES-256-GCM (keys derived via HKDF-SHA256 from `FAM_SECRET_KEY`)
 - **Zero-knowledge vault:** the master password never leaves the browser; Argon2id → key, AES-256-GCM per account, recovery key, auto-lock
-- **Share links:** key only in the `#` fragment (never sent to the server), optional passphrase, ciphertext is deleted after the last allowed view
-- **Login:** scrypt hash, per-IP rate limit hardened against parallel attempts, server-side revocable sessions
-- **Headers:** CSP with a per-request nonce, HSTS, `frame-ancestors 'none'`, `no-referrer`, `noindex`
-- **Container:** non-root, read-only file system, `cap_drop: ALL`, no publicly exposed port required
+- **Share links:** key only in the `#` fragment (never sent to the server), server stores only a hash of the link token, optional passphrase, ciphertext deleted after the last allowed view
+- **Login:** PBKDF2-SHA256 (600 000 iterations), optional TOTP with recovery codes, per-IP and per-user lockout, progressive delay, revocable server-side sessions
+- **Web:** strict CSP without inline scripts, CSRF header + origin check, `SameSite=Strict` cookies, HSTS, `frame-ancestors 'none'`, `no-referrer`
+- **Setup token:** the first-run wizard only works with the one-time token from `data/setup-token`
+- **Container:** distroless, non-root (uid 65532), read-only root file system, `cap_drop: ALL`, `no-new-privileges`, port bound to `127.0.0.1`
+- **Audit log** of security-relevant events, no secrets in logs
 
 Found a vulnerability? See [SECURITY.md](SECURITY.md).
+
+## Migrating from v1
+
+v1 (Next.js + Baserow) lives on in the [`v1` branch](https://github.com/quadrix-hd/family-account-manager/tree/v1).
+Install v2 next to it, choose **"Migrate from v1"** in the setup wizard and enter the Baserow URL, token and table IDs from your v1 `.env`.
+Row IDs are preserved, so the vault opens with your existing master password.
+Step by step: [docs/07-migration-from-v1.md](docs/07-migration-from-v1.md)
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [01 – Installation](docs/01-installation.md) | Complete walkthrough on a fresh server |
-| [02 – Baserow setup](docs/02-baserow-setup.md) | Setup script, manual setup, fields, token, table IDs |
-| [03 – Backup & maintenance](docs/03-backup-maintenance.md) | Backup, restore, cron, server migration |
-| [04 – Reverse proxy & network](docs/04-reverse-proxy-network.md) | HTTPS, Pangolin, Caddy, NPM, firewall |
-| [05 – Architecture & security](docs/05-architecture-security.md) | Structure, design decisions, crypto design, threat model |
-| [06 – Updating](docs/06-updating.md) | Upgrading to new versions |
+| [01 – Installation](docs/01-installation.md) | One-command installer, manual install, uninstall |
+| [02 – Configuration](docs/02-configuration.md) | Environment variables, settings in the UI, CLI commands |
+| [03 – Backup & restore](docs/03-backup-restore.md) | In-app backups, data directory, snapshots, server migration |
+| [04 – Reverse proxy](docs/04-reverse-proxy.md) | HTTPS, Caddy, Nginx Proxy Manager, Traefik, Pangolin, SSO |
+| [05 – Architecture & security](docs/05-architecture-security.md) | Structure, crypto design, threat model |
+| [06 – Updating](docs/06-updating.md) | Updates, version pinning, rollback |
+| [07 – Migration from v1](docs/07-migration-from-v1.md) | Moving from Baserow to v2 |
 
 German documentation: [docs/de/](docs/de/01-installation.md)
 
 ## Project structure
 
 ```
-├── src/
-│   ├── app/                    Next.js App Router: pages, server actions, API routes
-│   │   ├── (app)/              protected area (dashboard, accounts, people, …)
-│   │   ├── s/[slug]/           public share page
-│   │   └── api/                search, media, share/open, health
-│   ├── components/             UI (shadcn/ui on Radix), vault, forms, command palette
-│   ├── lib/
-│   │   ├── baserow/            API client, mapping, repository with cache
-│   │   ├── auth/               sessions, password hashing, rate limit
-│   │   ├── crypto/             vault (Argon2id, AES-GCM), TOTP
-│   │   ├── i18n/               translations (English/German), language selection, formatting
-│   │   ├── import/             CSV parsers and import planning
-│   │   └── domain/             completeness, search, validation
-│   └── proxy.ts                access control + CSP in front of all routes
-├── schema/baserow-schema.json  single source of truth for tables & fields
-├── scripts/                    setup-baserow, hash-password, seed-providers, dev/ (mock + demo data)
-├── infrastructure/baserow/     Compose, .env.example, backup.sh, restore.sh
-└── docs/                       guides (English, German in docs/de/) + screenshots
+├── cmd/fam/                entrypoint and CLI (serve, healthcheck, reset-password, …)
+├── internal/
+│   ├── config/             environment parsing
+│   ├── crypt/              at-rest encryption, HKDF, PBKDF2, TOTP, tokens
+│   ├── store/              data model, encrypted store file, snapshots, media
+│   ├── auth/               sessions, login flow, rate limiting
+│   ├── httpapi/            router, middleware (headers, CSRF, auth, limits), handlers
+│   ├── setup/              setup token and wizard
+│   ├── migrate/            import from v1 (Baserow REST API)
+│   ├── backup/             passphrase-encrypted backups
+│   ├── audit/              audit log
+│   └── web/                embedded SPA (go:embed)
+├── web/                    Vite + React 19 + TypeScript + Tailwind SPA
+│   └── src/lib/            api client, i18n, vault crypto, import, domain logic
+├── install.sh              one-command installer
+├── Dockerfile              node → go → distroless
+├── docker-compose.yml      runtime
+└── docs/                   guides (English, German in docs/de/) + screenshots
 ```
 
 ## Development
 
-No real Baserow instance needed – use the bundled mock:
+Requirements: Go ≥ 1.24, Node.js 22.
 
 ```bash
-npm install
-npm run dev:mock                                   # mock Baserow on :8099 (admin@example.com / admin)
-BASEROW_URL=http://localhost:8099 BASEROW_ADMIN_EMAIL=admin@example.com BASEROW_ADMIN_PASSWORD=admin \
-  node scripts/setup-baserow.mjs --write-env .env.local
-node scripts/hash-password.mjs                     # add the values to .env.local
-npm run dev:seed                                   # sample data
-npm run dev                                        # http://localhost:3000
+make run                               # builds web + binary, runs on http://127.0.0.1:3000 with ./data
+
+# or with hot reload for the UI:
+make web                               # once – go:embed needs a web build
+FAM_DATA_DIR=./data FAM_TRUST_PROXY_HOPS=0 go run ./cmd/fam serve   # terminal 1: API on :3000
+cd web && npm run dev                  # terminal 2: Vite on :5173, proxies /api to :3000
 ```
 
-`npm run lint` · `npm run typecheck` · `npm run build` · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
+`make test` · `make lint` · `make docker` · Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Tech stack
 
-[Next.js 16](https://nextjs.org) (App Router) · TypeScript · Tailwind CSS · [shadcn/ui](https://ui.shadcn.com) / Radix · Lucide ·
-[jose](https://github.com/panva/jose) · [hash-wasm](https://github.com/Daninet/hash-wasm) (Argon2id) · Web Crypto API · zod · [Baserow](https://baserow.io) · Docker
+[Go](https://go.dev) (standard library only) · [React 19](https://react.dev) · [Vite](https://vite.dev) · TypeScript · Tailwind CSS ·
+[shadcn/ui](https://ui.shadcn.com) / Radix · Lucide · [hash-wasm](https://github.com/Daninet/hash-wasm) (Argon2id) · Web Crypto API ·
+[distroless](https://github.com/GoogleContainerTools/distroless) · Docker

@@ -112,12 +112,12 @@ type Account struct {
 
 // VaultMeta mirrors web/src/lib/crypto/vault.ts. The server cannot decrypt it; it only validates the shape.
 type VaultMeta struct {
-	V         int       `json:"v"`
-	KDF       VaultKDF  `json:"kdf"`
-	WrapPw    string    `json:"wrapPw"` // vault key encrypted with the master password (envelope)
-	WrapRk    string    `json:"wrapRk"` // vault key encrypted with the recovery key (envelope)
-	CreatedAt string    `json:"createdAt"`
-	UpdatedAt string    `json:"updatedAt"`
+	V         int      `json:"v"`
+	KDF       VaultKDF `json:"kdf"`
+	WrapPw    string   `json:"wrapPw"` // vault key encrypted with the master password (envelope)
+	WrapRk    string   `json:"wrapRk"` // vault key encrypted with the recovery key (envelope)
+	CreatedAt string   `json:"createdAt"`
+	UpdatedAt string   `json:"updatedAt"`
 }
 
 type VaultKDF struct {

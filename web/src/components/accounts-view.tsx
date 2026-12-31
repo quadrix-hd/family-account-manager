@@ -1,7 +1,4 @@
-"use client";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
@@ -16,7 +13,9 @@ import { matches } from "@/lib/domain/search";
 import { ISSUE_KEYS } from "@/lib/domain/completeness";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import type { AccountRow, LookupOptions } from "@/lib/domain/view-models";
-import { bulkUpdateAccounts, deleteAccounts, duplicateAccount, setArchived } from "@/app/actions/accounts";
+import { api, type BulkPatch } from "@/lib/api";
+import { useData } from "@/lib/data";
+import { errorMessage } from "@/lib/errors";
 import { Button } from "./ui/button";
 import { Input, NativeSelect } from "./ui/input";
 import { Checkbox, Tooltip } from "./ui/misc";
@@ -71,7 +70,9 @@ export function AccountsView({
   syncUrl?: boolean;
   compactHeader?: boolean;
 }) {
-  const router = useRouter();
+  const navigate = useNavigate();
+  const { refresh } = useData();
+  const [, setSearchParams] = useSearchParams();
   const t = useT();
   const locale = useLocale();
   const L = t.accounts;
@@ -89,7 +90,7 @@ export function AccountsView({
   }, [initial.view]);
 
   // Mirror filters into the URL (shareable, back button). Only write when the query string
-  // actually changes – otherwise Next re-renders on every replaceState (infinite loop).
+  // actually changes – otherwise every replace re-renders (infinite loop).
   const fixedKeys = Object.keys(fixed).join(",");
   const queryString = useMemo(() => {
     const sp = new URLSearchParams();
@@ -103,8 +104,8 @@ export function AccountsView({
   useEffect(() => {
     if (!syncUrl) return;
     const target = queryString ? `?${queryString}` : "";
-    if (window.location.search !== target) window.history.replaceState(null, "", target || window.location.pathname);
-  }, [queryString, syncUrl]);
+    if (window.location.search !== target) setSearchParams(new URLSearchParams(queryString), { replace: true, preventScrollReset: true });
+  }, [queryString, syncUrl, setSearchParams]);
 
   const set = (patch: Partial<Filters>) => setF((p) => ({ ...p, page: 1, ...patch }));
 
@@ -170,16 +171,37 @@ export function AccountsView({
       return n;
     });
 
-  const run = (fn: () => Promise<{ ok: boolean; error?: string; message?: string; data?: unknown }>, after?: (d: unknown) => void) =>
+  /** Runs a mutation; `fn` resolves to the success message. */
+  const run = (fn: () => Promise<string>, after?: () => void) =>
     startTransition(async () => {
-      const r = await fn();
-      if (r.ok) {
-        toast.success(r.message ?? L.saved);
+      try {
+        const message = await fn();
+        toast.success(message || L.saved);
         setSelected(new Set());
-        after?.(r.data);
-        router.refresh();
-      } else toast.error(r.error ?? L.error);
+        await refresh();
+        after?.();
+      } catch (e) {
+        toast.error(errorMessage(t, e));
+      }
     });
+  const A = t.errors.actions;
+  const bulk = (ids: number[], patch: BulkPatch) => run(async () => A.accountsUpdated((await api.bulkAccounts(ids, patch)).updated));
+  const archive = (ids: number[], archived: boolean) =>
+    run(async () => {
+      const r = await api.bulkAccounts(ids, { archived });
+      return archived ? A.archived(r.updated) : A.restored(r.updated);
+    });
+  const remove = (ids: number[]) => run(async () => A.accountsDeleted((await api.deleteAccounts(ids)).deleted));
+  const duplicate = (a: AccountRow) => {
+    let newId = 0;
+    run(
+      async () => {
+        newId = (await api.duplicateAccount(a.id, `${a.name} (${A.copySuffix})`)).account.id;
+        return A.copyCreated;
+      },
+      () => navigate(`/accounts/${newId}/edit`),
+    );
+  };
 
   const sortBy = (key: string) =>
     setF((p) => ({ ...p, sort: key, dir: p.sort === key ? (p.dir === "asc" ? "desc" : "asc") : key === "updated" || key === "score" ? "desc" : "asc" }));
@@ -201,18 +223,18 @@ export function AccountsView({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}`}><KeyRound />{L.openDetails}</Link></DropdownMenuItem>
-        <DropdownMenuItem asChild><Link href={`/accounts/${a.id}/edit`}><Pencil />{t.common.edit}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={`/accounts/${a.id}`}><KeyRound />{L.openDetails}</Link></DropdownMenuItem>
+        <DropdownMenuItem asChild><Link to={`/accounts/${a.id}/edit`}><Pencil />{t.common.edit}</Link></DropdownMenuItem>
         {a.effectiveLoginUrl ? (
           <DropdownMenuItem asChild>
             <a href={a.effectiveLoginUrl} target="_blank" rel="noopener noreferrer"><ExternalLink />{L.openLoginPage}</a>
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem onSelect={() => run(() => duplicateAccount(a.id), (d) => router.push(`/accounts/${(d as { id: number }).id}/edit`))}>
+        <DropdownMenuItem onSelect={() => duplicate(a)}>
           <Copy />{L.duplicate}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => run(() => setArchived([a.id], !a.archived))}>
+        <DropdownMenuItem onSelect={() => archive([a.id], !a.archived)}>
           {a.archived ? <><ArchiveRestore />{L.restore}</> : <><Archive />{L.archive}</>}
         </DropdownMenuItem>
         <DropdownMenuItem destructive onSelect={() => setConfirmDelete([a.id])}><Trash2 />{t.common.delete}</DropdownMenuItem>
@@ -282,7 +304,7 @@ export function AccountsView({
           </div>
           {!compactHeader ? (
             <Button asChild>
-              <Link href={`/accounts/new${fixed.person ? `?person=${fixed.person}` : ""}`}><Plus />{L.new}</Link>
+              <Link to={`/accounts/new${fixed.person ? `?person=${fixed.person}` : ""}`}><Plus />{L.new}</Link>
             </Button>
           ) : null}
         </div>
@@ -339,30 +361,30 @@ export function AccountsView({
                   <DropdownMenuSubTrigger><UserRound />{L.person}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.persons.map((p) => (
-                      <DropdownMenuItem key={p.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { person: p.id }))}>{p.name}</DropdownMenuItem>
+                      <DropdownMenuItem key={p.id} onSelect={() => bulk(sel, { personId: p.id })}>{p.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { person: null }))}>{L.noPerson}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => bulk(sel, { personId: null })}>{L.noPerson}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger><Tags />{L.category}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.categories.map((c) => (
-                      <DropdownMenuItem key={c.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { category: c.id }))}>{c.name}</DropdownMenuItem>
+                      <DropdownMenuItem key={c.id} onSelect={() => bulk(sel, { categoryId: c.id })}>{c.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { category: null }))}>{L.noCategory}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => bulk(sel, { categoryId: null })}>{L.noCategory}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSub>
                   <DropdownMenuSubTrigger><Building2 />{L.provider}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {lookups.providers.map((p) => (
-                      <DropdownMenuItem key={p.id} onSelect={() => run(() => bulkUpdateAccounts(sel, { provider: p.id }))}>{p.name}</DropdownMenuItem>
+                      <DropdownMenuItem key={p.id} onSelect={() => bulk(sel, { providerId: p.id } as BulkPatch)}>{p.name}</DropdownMenuItem>
                     ))}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem onSelect={() => run(() => bulkUpdateAccounts(sel, { provider: null }))}>{L.noProvider}</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => bulk(sel, { providerId: null } as BulkPatch)}>{L.noProvider}</DropdownMenuItem>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
                 <DropdownMenuSeparator />
@@ -370,7 +392,7 @@ export function AccountsView({
                   <DropdownMenuSubTrigger><CircleDot />{L.accountStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {ACCOUNT_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { accountStatus: s }))}>{optionLabel(t, "accountStatus", s)}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => bulk(sel, { accountStatus: s })}>{optionLabel(t, "accountStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -378,7 +400,7 @@ export function AccountsView({
                   <DropdownMenuSubTrigger><KeyRound />{L.passwordStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {PASSWORD_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { passwordStatus: s }))}>{optionLabel(t, "passwordStatus", s)}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => bulk(sel, { passwordStatus: s })}>{optionLabel(t, "passwordStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -386,13 +408,13 @@ export function AccountsView({
                   <DropdownMenuSubTrigger><ShieldCheck />{L.twoFactorStatus}</DropdownMenuSubTrigger>
                   <DropdownMenuSubContent>
                     {TWO_FACTOR_STATUS.map((s) => (
-                      <DropdownMenuItem key={s} onSelect={() => run(() => bulkUpdateAccounts(sel, { twoFactorStatus: s }))}>{optionLabel(t, "twoFactorStatus", s)}</DropdownMenuItem>
+                      <DropdownMenuItem key={s} onSelect={() => bulk(sel, { twoFactorStatus: s })}>{optionLabel(t, "twoFactorStatus", s)}</DropdownMenuItem>
                     ))}
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button variant="outline" size="sm" disabled={pending} onClick={() => run(() => setArchived(sel, f.archived !== "1"))}>
+            <Button variant="outline" size="sm" disabled={pending} onClick={() => archive(sel, f.archived !== "1")}>
               {f.archived === "1" ? <><ArchiveRestore />{L.restore}</> : <><Archive />{L.archive}</>}
             </Button>
             <Button variant="outline" size="sm" disabled={pending} className="text-destructive" onClick={() => setConfirmDelete(sel)}>
@@ -412,7 +434,7 @@ export function AccountsView({
             rows.length ? (
               <Button variant="outline" onClick={() => setF({ ...DEFAULTS, view: f.view, ...fixed })}>{L.resetFilters}</Button>
             ) : (
-              <Button asChild><Link href="/accounts/new"><Plus />{L.createAccount}</Link></Button>
+              <Button asChild><Link to="/accounts/new"><Plus />{L.createAccount}</Link></Button>
             )
           }
         />
@@ -422,7 +444,7 @@ export function AccountsView({
             <div
               key={a.id}
               style={{ animationDelay: `${Math.min(i, 12) * 20}ms` }}
-              onClick={() => router.push(`/accounts/${a.id}`)}
+              onClick={() => navigate(`/accounts/${a.id}`)}
               className={cn(
                 "group relative animate-slide-up cursor-pointer rounded-xl border bg-card p-4 transition hover:border-primary/30 hover:shadow-lg hover:shadow-primary/5",
                 selected.has(a.id) && "border-primary/50 ring-1 ring-primary/30",
@@ -431,7 +453,7 @@ export function AccountsView({
               <div className="flex items-start gap-3">
                 <AccountIcon a={a} size="lg" />
                 <div className="min-w-0 flex-1">
-                  <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium hover:text-primary">{a.name}</Link>
+                  <Link to={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="block truncate font-medium hover:text-primary">{a.name}</Link>
                   <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? L.noProvider}{a.category ? ` · ${a.category.name}` : ""}</div>
                 </div>
                 <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -487,7 +509,7 @@ export function AccountsView({
                 {pageRows.map((a) => (
                   <tr
                     key={a.id}
-                    onClick={() => router.push(`/accounts/${a.id}`)}
+                    onClick={() => navigate(`/accounts/${a.id}`)}
                     className={cn("group cursor-pointer transition-colors hover:bg-accent/40", selected.has(a.id) && "bg-primary/5")}
                   >
                     <td className="py-2.5 pl-4" onClick={(e) => e.stopPropagation()}>
@@ -498,7 +520,7 @@ export function AccountsView({
                         <AccountIcon a={a} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 truncate font-medium">
-                            <Link href={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="truncate hover:text-primary focus-visible:underline">{a.name}</Link>
+                            <Link to={`/accounts/${a.id}`} onClick={(e) => e.stopPropagation()} className="truncate hover:text-primary focus-visible:underline">{a.name}</Link>
                             {a.archived ? <Badge tone="muted">{L.archived}</Badge> : null}
                           </div>
                           <div className="truncate text-xs text-muted-foreground">{a.provider?.name ?? "–"}</div>
@@ -535,7 +557,7 @@ export function AccountsView({
                         <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular"><ScoreRing score={a.score} size={20} />{a.score}%</span>
                       </Tooltip>
                     </td>
-                    <td className="hidden px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground xl:table-cell"><span suppressHydrationWarning>{relativeTime(locale, a.updatedAt)}</span></td>
+                    <td className="hidden px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground xl:table-cell"><span>{relativeTime(locale, a.updatedAt)}</span></td>
                     <td className="pr-3" onClick={(e) => e.stopPropagation()}>{rowMenu(a)}</td>
                   </tr>
                 ))}
@@ -571,7 +593,7 @@ export function AccountsView({
         onConfirm={() => {
           const ids = confirmDelete ?? [];
           setConfirmDelete(null);
-          run(() => deleteAccounts(ids));
+          remove(ids);
         }}
       />
     </div>

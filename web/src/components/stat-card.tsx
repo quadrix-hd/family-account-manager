@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Link } from "react-router";
 import { cn } from "@/lib/utils";
 
 export function StatCard({
@@ -32,5 +32,5 @@ export function StatCard({
       ) : null}
     </div>
   );
-  return href ? <Link href={href} className="block outline-none">{inner}</Link> : inner;
+  return href ? <Link to={href} className="block outline-none">{inner}</Link> : inner;
 }

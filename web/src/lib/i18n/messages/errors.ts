@@ -1,6 +1,9 @@
 import { defineMessages } from "../define";
 
-/** Error and result messages of server actions, validation texts and backend (Baserow/config) errors. */
+/**
+ * Error texts. The Go API returns only language-neutral codes (`{error:{code, fields}}`); they are
+ * translated here – see `errorMessage(t, err)` / `fieldErrors(t, err)` in `@/lib/errors`.
+ */
 export const errors = defineMessages({
   de: {
     notSignedIn: "Nicht angemeldet. Bitte neu einloggen.",
@@ -13,6 +16,65 @@ export const errors = defineMessages({
     accountNotFound: "Account nicht gefunden",
     noChangeSelected: "Keine Änderung gewählt",
     categoryExists: "Kategorie existiert bereits",
+    passwordMismatch: "Die Passwörter stimmen nicht überein.",
+    passwordTooShort: (n: number) => `Mindestens ${n} Zeichen`,
+    codeFormat: "Bitte den 6-stelligen Code eingeben.",
+
+    /** API error codes (docs/dev/v2-design.md → API) */
+    codes: {
+      bad_request: "Die Anfrage war ungültig.",
+      validation: "Bitte die markierten Felder prüfen.",
+      unauthorized: "Nicht angemeldet. Bitte neu einloggen.",
+      forbidden: "Dafür fehlt die Berechtigung.",
+      csrf: "Sicherheitsprüfung fehlgeschlagen. Bitte die Seite neu laden.",
+      not_found: "Nicht gefunden.",
+      conflict: "Konflikt mit vorhandenen Daten.",
+      rate_limited: "Zu viele Versuche. Bitte später erneut versuchen.",
+      rateLimitedFor: (seconds: number) =>
+        `Zu viele Versuche. Bitte in ${seconds < 60 ? `${seconds} Sek.` : `${Math.ceil(seconds / 60)} Min.`} erneut versuchen.`,
+      too_large: "Die Datei oder Anfrage ist zu groß.",
+      setup_required: "Die Einrichtung ist noch nicht abgeschlossen.",
+      setup_done: "Die Einrichtung wurde bereits abgeschlossen.",
+      invalid_setup_token: "Der Setup-Token ist ungültig.",
+      invalid_credentials: "Benutzername oder Passwort falsch.",
+      totp_required: "Bitte den Code aus der Authenticator-App eingeben.",
+      invalid_totp: "Der Code ist ungültig oder abgelaufen.",
+      locked: "Zu viele Fehlversuche – das Konto ist vorübergehend gesperrt.",
+      vault_not_initialized: "Der Tresor ist noch nicht eingerichtet.",
+      vault_exists: "Es existiert bereits ein Tresor.",
+      share_gone: "Diese Freigabe ist abgelaufen oder wurde widerrufen.",
+      wrong_passphrase: "Falsche Passphrase.",
+      unsupported_type: "Dieser Dateityp wird nicht unterstützt (nur PNG, JPEG, WebP, GIF).",
+      not_empty: "Es sind bereits Accounts vorhanden. Zum Überschreiben „Vorhandene Daten ersetzen“ aktivieren.",
+      migrate_unreachable: "Baserow ist nicht erreichbar. URL prüfen (muss vom Server aus erreichbar sein).",
+      migrate_bad_response: "Baserow hat eine unerwartete Antwort geliefert. Stimmen URL und Table-IDs?",
+      migrate_timeout: "Baserow antwortet nicht rechtzeitig. Bitte später erneut versuchen.",
+      upstream_error: "Ein angebundener Dienst hat einen Fehler gemeldet.",
+      unavailable: "Der Dienst ist gerade nicht verfügbar. Bitte gleich erneut versuchen.",
+      migrate_unauthorized: "Baserow lehnt den Token ab (ungültig oder fehlende Leserechte).",
+      migrate_table_not_found: "Eine Tabelle wurde in Baserow nicht gefunden. Table-IDs und Schema-Sprache prüfen.",
+      migrate_invalid_vault: "Der Tresor in der v1-Systemtabelle ist ungültig oder beschädigt.",
+      baserow_unreachable: "Baserow ist nicht erreichbar. URL prüfen (vom Server aus erreichbar?).",
+      baserow_unauthorized: "Baserow lehnt den Token ab (ungültig oder fehlende Rechte).",
+      baserow_error: "Baserow hat einen Fehler gemeldet. Table-IDs und Schema-Sprache prüfen.",
+      invalid_backup: "Die Datei ist kein gültiges Backup.",
+      internal: "Interner Serverfehler. Details stehen im Server-Log.",
+      network: "Keine Verbindung zum Server.",
+      other: (code: string) => `Fehler (${code})`,
+    },
+
+    /** Field validation codes */
+    fields: {
+      required: "Pflichtfeld",
+      too_long: "Zu lang",
+      too_short: "Zu kurz",
+      invalid_url: "Keine gültige URL (http/https)",
+      invalid_email: "Keine gültige E-Mail-Adresse",
+      invalid_enum: "Ungültige Auswahl",
+      not_found: "Existiert nicht (mehr)",
+      duplicate: "Bereits vergeben",
+      invalid: "Ungültiger Wert",
+    },
 
     validation: {
       invalid: "Ungültiger Wert",
@@ -30,12 +92,11 @@ export const errors = defineMessages({
 
     image: {
       tooLarge: "Bild ist größer als 5 MB",
-      wrongType: "Nur PNG, JPG, WebP, GIF oder SVG erlaubt",
-      uploadFailed: "Bild-Upload zu Baserow fehlgeschlagen. Alternativ das Bild direkt in Baserow hochladen.",
+      wrongType: "Nur PNG, JPG, WebP oder GIF erlaubt",
+      uploadFailed: "Bild-Upload fehlgeschlagen.",
     },
 
     login: {
-      notConfigured: (vars: string) => `Login nicht konfiguriert: ${vars} fehlt/ungültig.`,
       tooManyAttempts: (minutes: number) => `Zu viele Fehlversuche. Bitte in ${minutes} Min. erneut versuchen.`,
       inProgress: "Anmeldung läuft bereits – bitte kurz warten.",
       invalidCredentials: "Benutzername oder Passwort falsch.",
@@ -47,29 +108,7 @@ export const errors = defineMessages({
       mismatch: "Tresor passt nicht.",
     },
 
-    baserow: {
-      unreachable: "Baserow ist nicht erreichbar. Läuft der Container und stimmt BASEROW_URL?",
-      unauthorized: "Baserow lehnt den API-Token ab (ungültig oder fehlende Rechte).",
-      notFound: "Datensatz oder Tabelle in Baserow nicht gefunden (Table-IDs prüfen).",
-      rejected: (detail: string) => `Baserow hat die Eingabe abgelehnt: ${detail}`,
-      other: (status: number, code: string) => `Baserow-Fehler (${status}${code ? ", " + code : ""}).`,
-    },
-
-    config: {
-      incomplete: (vars: string) => `Konfiguration unvollständig: ${vars}`,
-      scryptFormat: "Format scrypt:N:r:p:salt:hash erwartet",
-      min32: "mindestens 32 Zeichen",
-    },
-
-    feature: {
-      shares: "Freigabe-Links",
-      vault: "Der Tresor",
-      disabled: (feature: string) =>
-        `${feature} ist nicht eingerichtet: BASEROW_SHARES_TABLE_ID / BASEROW_SYSTEM_TABLE_ID fehlen. ` +
-        "Setup-Skript mit --no-token erneut ausführen und die Werte in die .env übernehmen.",
-    },
-
-    /** Success messages returned by server actions */
+    /** Success messages after mutations */
     actions: {
       accountSaved: "Account gespeichert",
       accountCreated: "Account angelegt",
@@ -108,6 +147,63 @@ export const errors = defineMessages({
     accountNotFound: "Account not found",
     noChangeSelected: "No change selected",
     categoryExists: "Category already exists",
+    passwordMismatch: "The passwords don't match.",
+    passwordTooShort: (n: number) => `At least ${n} characters`,
+    codeFormat: "Please enter the 6-digit code.",
+
+    codes: {
+      bad_request: "The request was invalid.",
+      validation: "Please check the highlighted fields.",
+      unauthorized: "Not signed in. Please sign in again.",
+      forbidden: "You don't have permission to do that.",
+      csrf: "Security check failed. Please reload the page.",
+      not_found: "Not found.",
+      conflict: "Conflicts with existing data.",
+      rate_limited: "Too many attempts. Please try again later.",
+      rateLimitedFor: (seconds: number) =>
+        `Too many attempts. Please try again in ${seconds < 60 ? `${seconds} s` : `${Math.ceil(seconds / 60)} min`}.`,
+      too_large: "The file or request is too large.",
+      setup_required: "Setup hasn't been completed yet.",
+      setup_done: "Setup has already been completed.",
+      invalid_setup_token: "The setup token is invalid.",
+      invalid_credentials: "Incorrect username or password.",
+      totp_required: "Please enter the code from your authenticator app.",
+      invalid_totp: "The code is invalid or has expired.",
+      locked: "Too many failed attempts – the account is temporarily locked.",
+      vault_not_initialized: "The vault hasn't been set up yet.",
+      vault_exists: "A vault already exists.",
+      share_gone: "This share has expired or was revoked.",
+      wrong_passphrase: "Wrong passphrase.",
+      unsupported_type: "This file type isn't supported (PNG, JPEG, WebP, GIF only).",
+      not_empty: "Accounts already exist. Enable “Replace existing data” to overwrite them.",
+      migrate_unreachable: "Baserow isn't reachable. Check the URL (it must be reachable from the server).",
+      migrate_bad_response: "Baserow returned an unexpected response. Are the URL and table IDs correct?",
+      migrate_timeout: "Baserow didn't respond in time. Please try again later.",
+      upstream_error: "A connected service reported an error.",
+      unavailable: "The service is unavailable right now. Please try again in a moment.",
+      migrate_unauthorized: "Baserow rejects the token (invalid or missing read permission).",
+      migrate_table_not_found: "A table wasn't found in Baserow. Check the table IDs and the schema language.",
+      migrate_invalid_vault: "The vault in the v1 system table is invalid or damaged.",
+      baserow_unreachable: "Baserow isn't reachable. Check the URL (reachable from the server?).",
+      baserow_unauthorized: "Baserow rejects the token (invalid or missing permissions).",
+      baserow_error: "Baserow reported an error. Check the table IDs and the schema language.",
+      invalid_backup: "The file isn't a valid backup.",
+      internal: "Internal server error. See the server log for details.",
+      network: "Can't reach the server.",
+      other: (code: string) => `Error (${code})`,
+    },
+
+    fields: {
+      required: "Required",
+      too_long: "Too long",
+      too_short: "Too short",
+      invalid_url: "Not a valid URL (http/https)",
+      invalid_email: "Not a valid email address",
+      invalid_enum: "Invalid choice",
+      not_found: "Doesn't exist (anymore)",
+      duplicate: "Already taken",
+      invalid: "Invalid value",
+    },
 
     validation: {
       invalid: "Invalid value",
@@ -125,12 +221,11 @@ export const errors = defineMessages({
 
     image: {
       tooLarge: "Image is larger than 5 MB",
-      wrongType: "Only PNG, JPG, WebP, GIF or SVG allowed",
-      uploadFailed: "Image upload to Baserow failed. Alternatively, upload the image directly in Baserow.",
+      wrongType: "Only PNG, JPG, WebP or GIF allowed",
+      uploadFailed: "Image upload failed.",
     },
 
     login: {
-      notConfigured: (vars: string) => `Login not configured: ${vars} missing/invalid.`,
       tooManyAttempts: (minutes: number) => `Too many failed attempts. Please try again in ${minutes} min.`,
       inProgress: "Sign-in already in progress – please wait a moment.",
       invalidCredentials: "Incorrect username or password.",
@@ -140,28 +235,6 @@ export const errors = defineMessages({
       alreadyExists: "A vault already exists.",
       missing: "No vault exists.",
       mismatch: "Vault does not match.",
-    },
-
-    baserow: {
-      unreachable: "Baserow is not reachable. Is the container running and is BASEROW_URL correct?",
-      unauthorized: "Baserow rejects the API token (invalid or missing permissions).",
-      notFound: "Record or table not found in Baserow (check the table IDs).",
-      rejected: (detail: string) => `Baserow rejected the input: ${detail}`,
-      other: (status: number, code: string) => `Baserow error (${status}${code ? ", " + code : ""}).`,
-    },
-
-    config: {
-      incomplete: (vars: string) => `Configuration incomplete: ${vars}`,
-      scryptFormat: "Expected format scrypt:N:r:p:salt:hash",
-      min32: "at least 32 characters",
-    },
-
-    feature: {
-      shares: "Share links",
-      vault: "The vault",
-      disabled: (feature: string) =>
-        `${feature} is not set up: BASEROW_SHARES_TABLE_ID / BASEROW_SYSTEM_TABLE_ID are missing. ` +
-        "Run the setup script again with --no-token and copy the values into the .env file.",
     },
 
     actions: {

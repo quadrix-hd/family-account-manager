@@ -161,15 +161,15 @@ Public endpoints still require the CSRF header for POST.
 | PUT | `/api/accounts/{id}` | account fields → `{account}` |
 | POST | `/api/accounts/{id}/duplicate` | → `{account}` (name + " (copy)"/" (Kopie)" is sent by the client as `{name}`; secret not copied; passwordStatus `vault` → null) |
 | POST | `/api/accounts/delete` | `{ids:[...]}` → `{deleted:n, revokedShares:n}` (active shares of these accounts are revoked) |
-| POST | `/api/accounts/bulk` | `{ids, patch:{personId?, categoryId?, accountStatus?, passwordStatus?, twoFactorStatus?, archived?}}` (null = clear, absent = keep) → `{updated:n}` |
-| PUT | `/api/accounts/{id}/secret` | `{secret:"v1..." or "", passwordStatus?}` → `{}` |
+| POST | `/api/accounts/bulk` | `{ids, patch:{providerId?, personId?, categoryId?, accountStatus?, passwordStatus?, twoFactorStatus?, archived?}}` (null = clear, absent = keep) → `{updated:n}` |
+| PUT | `/api/accounts/{id}/secret` | `{secret:"v1..." or "", passwordStatus?}` → `{}` (passwordStatus absent = keep; allowed `vault`, `unknown`, null) |
 | POST/PUT/DELETE | `/api/persons[/{id}]` | person fields; `avatar` = media id or "" |
 | POST/PUT/DELETE | `/api/categories[/{id}]` | category fields |
 | POST/PUT/DELETE | `/api/providers[/{id}]` | provider fields; `logo` = media id or "" |
 | POST | `/api/media` | multipart field `file` → `{id, url}` |
 | GET | `/api/media/{id}` | image bytes (auth required), `Cache-Control: private, max-age=3600`, sniffed content type |
 | POST | `/api/import` | v1 import payload `{newProviders:[{key,name,website,loginUrl,categoryId}], accounts:[{key,name,providerId,providerKey,personId,categoryId,loginEmail,username,loginUrl}]}` → `{created:[{key,id}], providers:n}` |
-| POST | `/api/import/secrets` | `{items:[{id, secret}]}` (max 2000) → `{saved:n}` (sets passwordStatus `vault` unless it is `reset`) |
+| POST | `/api/import/secrets` | `{items:[{id, secret, hasPassword?}]}` (max 2000) → `{saved:n}` (sets passwordStatus `vault` when hasPassword is true or absent, unless it is `reset`) |
 | GET | `/api/export/{type}.csv` | `type` ∈ accounts, persons, providers, categories – metadata only, never secrets. CSV-injection safe (prefix `'` for cells starting with `= + - @ \t \r`). |
 
 ### Vault (client-side E2E, server stores opaque data)

@@ -18,10 +18,11 @@ import { vault } from "./messages/vault";
 import { publicShare } from "./messages/publicShare";
 import { search } from "./messages/search";
 import { errors } from "./messages/errors";
+import { setup } from "./messages/setup";
 
 const areas = {
   common, options, shell, auth, dashboard, accounts, accountForm, accountDetail, people, categories,
-  providers, incomplete, shares, importer, settings, vault, publicShare, search, errors,
+  providers, incomplete, shares, importer, settings, vault, publicShare, search, errors, setup,
 };
 
 type Areas = typeof areas;

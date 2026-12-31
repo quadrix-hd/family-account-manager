@@ -5,6 +5,7 @@ export const accounts = defineMessages({
   de: {
     title: "Alle Accounts",
     summary: (active: number, archived: number) => `${active} aktive Accounts · ${archived} archiviert`,
+    exportCsv: "CSV-Export",
     /** Labels of the completeness checks (keys from src/lib/domain/completeness.ts) */
     issues: {
       login: "Login fehlt (E-Mail oder Benutzername)",
@@ -77,11 +78,12 @@ export const accounts = defineMessages({
     deleteManyTitle: (n: number) => `${n} Accounts löschen?`,
     deleteOneTitle: "Account löschen?",
     deleteDescription:
-      "Die Einträge werden in Baserow gelöscht (dort 3 Tage im Papierkorb wiederherstellbar), aktive Freigabe-Links dazu werden widerrufen. Alternativ kannst du Accounts archivieren.",
+      "Die Einträge werden endgültig gelöscht (nur über ein Backup oder einen automatischen Snapshot wiederherstellbar), aktive Freigabe-Links dazu werden widerrufen. Alternativ kannst du Accounts archivieren.",
   },
   en: {
     title: "All accounts",
     summary: (active: number, archived: number) => `${active} active accounts · ${archived} archived`,
+    exportCsv: "Export CSV",
     issues: {
       login: "Login missing (email or username)",
       password: "Password status unknown",
@@ -153,6 +155,6 @@ export const accounts = defineMessages({
     deleteManyTitle: (n: number) => `Delete ${n} accounts?`,
     deleteOneTitle: "Delete account?",
     deleteDescription:
-      "The entries will be deleted in Baserow (recoverable from its trash for 3 days), and any active share links for them will be revoked. Alternatively, you can archive accounts.",
+      "The entries will be deleted permanently (recoverable only from a backup or an automatic snapshot), and any active share links for them will be revoked. Alternatively, you can archive accounts.",
   },
 });

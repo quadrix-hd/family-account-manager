@@ -1,39 +1,46 @@
-# Family Account Manager – Dashboard
-# Independent of the Baserow stack: connected only via the shared Docker network
-# "baserow-shared" (once: docker network create baserow-shared) or via BASEROW_URL.
-name: family-account-manager
+# =====================================================================
+#  Family Account Manager v2
+#  One container, all data encrypted in ./data. Configuration: .env
+#  Install:  curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh | sh
+#  Update:   docker compose pull && docker compose up -d
+#  Custom changes belong in docker-compose.override.yml (merged automatically, survives updates).
+# =====================================================================
+name: fam
 
 services:
-  dashboard:
-    # Prebuilt image from GitHub Container Registry (built by .github/workflows/release.yml).
-    # Pin a version with DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3.0 in .env.
-    # To build it yourself instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
-    image: ${DASHBOARD_IMAGE:-ghcr.io/quadrix-hd/family-account-manager:latest}
+  fam:
+    # Prebuilt multi-arch image (amd64/arm64). Pin a version with FAM_IMAGE in .env,
+    # e.g. ghcr.io/quadrix-hd/family-account-manager:2.0.0
+    # Build locally instead: docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+    image: ${FAM_IMAGE:-ghcr.io/quadrix-hd/family-account-manager:latest}
     pull_policy: always
-    container_name: family-account-manager
     restart: unless-stopped
     env_file: .env
     environment:
       TZ: ${TZ:-Europe/Berlin}
+    volumes:
+      # Must be writable by uid/gid 65532 (sudo chown 65532:65532 data && sudo chmod 700 data)
+      - ./data:/data
     ports:
-      # Reachable locally only by default – the reverse proxy connects to it.
-      - "${DASHBOARD_BIND:-127.0.0.1}:${DASHBOARD_PORT:-3000}:3000"
-    networks:
-      - baserow-shared
+      # Local only by default – the reverse proxy connects to it. 0.0.0.0 = whole LAN (use a firewall).
+      - "${FAM_BIND:-127.0.0.1}:${FAM_PORT:-3000}:3000"
     read_only: true
     tmpfs:
-      - /tmp
-      - /app/.next/cache
-    security_opt:
-      - no-new-privileges:true
+      - /tmp:size=16m,mode=1777
     cap_drop:
       - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 200
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "/fam", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
-
-networks:
-  baserow-shared:
-    external: true

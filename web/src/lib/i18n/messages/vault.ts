@@ -5,7 +5,7 @@ export const vault = defineMessages({
   de: {
     // vault-provider
     autoLocked: "Tresor wurde wegen Inaktivität gesperrt",
-    stateLoadFailed: "Tresor-Status konnte nicht geladen werden – ist Baserow erreichbar? Bitte erneut versuchen.",
+    stateLoadFailed: "Tresor-Status konnte nicht geladen werden – ist der Server erreichbar? Bitte erneut versuchen.",
     notSetUp: "Tresor ist nicht eingerichtet (siehe Einstellungen).",
     noVault: "Kein Tresor",
     locked: "Tresor ist gesperrt",
@@ -32,7 +32,7 @@ export const vault = defineMessages({
     forgotPassword: "Master-Passwort vergessen? Mit Wiederherstellungsschlüssel entsperren",
     setupTitle: "Tresor einrichten",
     setupDescription:
-      "Passwörter, 2FA-Codes und geheime Notizen werden in deinem Browser mit diesem Master-Passwort verschlüsselt. Server, Baserow und Backups sehen nur verschlüsselte Daten.",
+      "Passwörter, 2FA-Codes und geheime Notizen werden in deinem Browser mit diesem Master-Passwort verschlüsselt. Server und Backups sehen nur verschlüsselte Daten.",
     passwordsMismatch: "Passwörter stimmen nicht überein",
     masterPasswordHint: "Mindestens 12 Zeichen. Nimm etwas anderes als dein Dashboard-Login.",
     newMasterPassword: "Neues Master-Passwort",
@@ -131,7 +131,7 @@ export const vault = defineMessages({
   },
   en: {
     autoLocked: "Vault was locked due to inactivity",
-    stateLoadFailed: "Could not load the vault status – is Baserow reachable? Please try again.",
+    stateLoadFailed: "Could not load the vault status – is the server reachable? Please try again.",
     notSetUp: "The vault is not set up (see settings).",
     noVault: "No vault",
     locked: "The vault is locked",
@@ -156,7 +156,7 @@ export const vault = defineMessages({
     forgotPassword: "Forgot your master password? Unlock with the recovery key",
     setupTitle: "Set up vault",
     setupDescription:
-      "Passwords, 2FA codes and secret notes are encrypted in your browser with this master password. The server, Baserow and backups only see encrypted data.",
+      "Passwords, 2FA codes and secret notes are encrypted in your browser with this master password. The server and backups only see encrypted data.",
     passwordsMismatch: "Passwords do not match",
     masterPasswordHint: "At least 12 characters. Use something different from your dashboard login.",
     newMasterPassword: "New master password",

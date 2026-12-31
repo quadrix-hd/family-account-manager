@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element */
 import { cn, hueFromString, initials } from "@/lib/utils";
 
 /** Avatar for people & providers: image (via authenticated proxy) or initials with a stable colour. */

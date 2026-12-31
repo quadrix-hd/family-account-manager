@@ -96,6 +96,8 @@ export function DataProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
   useEffect(() => {
+    // Initial load; state is only set after the request resolves (async), not synchronously.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh();
   }, [refresh]);
   const value = useMemo(() => ({ data, settings, error, loading, refresh }), [data, settings, error, loading, refresh]);

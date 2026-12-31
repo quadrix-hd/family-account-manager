@@ -13,9 +13,6 @@ node_modules
 # testing
 /coverage
 
-# next.js
-/.next/
-/out/
 
 # production
 /build
@@ -34,21 +31,16 @@ yarn-error.log*
 .env*
 !.env.example
 
-# vercel
-.vercel
-
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # lokal
-.mock-baserow.json
 backups/
-infrastructure/baserow/.env
-infrastructure/baserow/backups/
 
 # v2
 web/dist/
+internal/web/dist/*
+!internal/web/dist/.gitkeep
 /fam
 /data/
 *.fam

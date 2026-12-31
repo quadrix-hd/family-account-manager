@@ -1,5 +1,3 @@
-"use client";
-
 import { useCallback, useEffect, useState } from "react";
 import { Eye, EyeOff, Lock, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 import { generatePassword, type AccountSecret } from "@/lib/crypto/vault";

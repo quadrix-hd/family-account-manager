@@ -1,6 +1,4 @@
-"use client";
-
-import Link from "next/link";
+import { Link } from "react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Eye, EyeOff, KeyRound, Link2, Lock, LockKeyhole, Pencil, ShieldCheck, StickyNote } from "lucide-react";
@@ -16,8 +14,18 @@ import { useVault } from "./vault-provider";
 
 /** Shows an account's end-to-end encrypted credentials – decrypted in the browser only. */
 export function SecretsCard({
-  source, envelope, publicUrl, activeShares, sharesEnabled,
-}: { source: ShareSource; envelope: string | null; publicUrl: string; activeShares: number; sharesEnabled: boolean }) {
+  source, envelope, hasSecret, publicUrl, activeShares, sharesEnabled = true, onShareCreated,
+}: {
+  source: ShareSource;
+  /** encrypted envelope (from GET /api/accounts/{id}); undefined while it is still loading */
+  envelope: string | null | undefined;
+  /** from the snapshot – known before the envelope is loaded */
+  hasSecret: boolean;
+  publicUrl: string;
+  activeShares: number;
+  sharesEnabled?: boolean;
+  onShareCreated?: () => void;
+}) {
   const vault = useVault();
   const t = useT();
   const locale = useLocale();
@@ -37,6 +45,7 @@ export function SecretsCard({
       setError("");
       return;
     }
+    if (envelope === undefined) return; // still loading
     if (!envelope) return setSecret({});
     vault.decrypt(source.accountId, envelope).then(
       (s) => alive && setSecret(s),
@@ -51,6 +60,7 @@ export function SecretsCard({
   const openShare = async () => {
     if (!sharesEnabled) return toast.error(t.vault.sharesNotSetUp);
     let s: AccountSecret | null = null;
+    if (hasSecret && envelope === undefined) return; // envelope still loading
     if (envelope) {
       if (!(await vault.ensureUnlocked())) return;
       // Decrypt first, then open the dialog – otherwise the password is not preselected
@@ -65,7 +75,7 @@ export function SecretsCard({
   };
 
   const locked = vault.status !== "unlocked";
-  const hasData = !!envelope;
+  const hasData = hasSecret || !!envelope;
 
   return (
     <Card className={hasData ? "border-primary/25" : undefined}>
@@ -81,7 +91,7 @@ export function SecretsCard({
         {!hasData ? (
           <div className="flex flex-col items-start gap-3 text-sm sm:flex-row sm:items-center">
             <p className="flex-1 text-muted-foreground">{t.vault.noPassword}</p>
-            <Button asChild size="sm" variant="outline"><Link href={`/accounts/${source.accountId}/edit`}><Pencil />{t.vault.add}</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link to={`/accounts/${source.accountId}/edit`}><Pencil />{t.vault.add}</Link></Button>
           </div>
         ) : locked ? (
           <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
@@ -93,7 +103,7 @@ export function SecretsCard({
         ) : error ? (
           <div className="flex flex-col items-start gap-3 text-sm sm:flex-row sm:items-center">
             <p className="flex-1 text-destructive">{t.vault.decryptFailedLong}</p>
-            <Button asChild size="sm" variant="outline"><Link href={`/accounts/${source.accountId}/edit`}><Pencil />{t.vault.reenter}</Link></Button>
+            <Button asChild size="sm" variant="outline"><Link to={`/accounts/${source.accountId}/edit`}><Pencil />{t.vault.reenter}</Link></Button>
           </div>
         ) : secret ? (
           <dl className="divide-y">
@@ -131,7 +141,7 @@ export function SecretsCard({
           <p className="text-sm text-muted-foreground">{t.vault.decrypting}</p>
         )}
       </CardContent>
-      {shareOpen ? <ShareDialog source={source} secret={shareSecret} publicUrl={publicUrl} open={shareOpen} onOpenChange={(o) => { setShareOpen(o); if (!o) setShareSecret(null); }} /> : null}
+      {shareOpen ? <ShareDialog source={source} secret={shareSecret} publicUrl={publicUrl} open={shareOpen} onCreated={onShareCreated} onOpenChange={(o) => { setShareOpen(o); if (!o) setShareSecret(null); }} /> : null}
     </Card>
   );
 }

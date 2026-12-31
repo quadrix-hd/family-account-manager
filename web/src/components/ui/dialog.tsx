@@ -1,4 +1,3 @@
-"use client";
 import * as React from "react";
 import { Dialog as D, AlertDialog as AD } from "radix-ui";
 import { XIcon } from "lucide-react";

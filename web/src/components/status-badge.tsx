@@ -1,5 +1,3 @@
-"use client";
-
 import { CircleCheck, CircleDashed, CircleAlert, Lock, LockKeyhole, KeyRound, ShieldCheck, ShieldOff, ShieldQuestion, Eye, Ban, Vault, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useT } from "@/lib/i18n/client";

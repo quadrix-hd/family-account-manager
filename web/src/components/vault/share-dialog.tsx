@@ -1,9 +1,9 @@
-"use client";
-
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Check, Copy, Link2, Loader2, Share2, ShieldCheck, TriangleAlert } from "lucide-react";
-import { createShareLink } from "@/app/actions/shares";
+import { api } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
+import { shareLink } from "@/lib/domain/share";
 import { encryptShare, type AccountSecret, type SharePayload } from "@/lib/crypto/vault";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -28,8 +28,16 @@ const FIELD_KEYS: FieldKey[] = ["loginUrl", "username", "email", "password", "to
 const EXPIRY = [1, 24, 72, 168] as const;
 
 export function ShareDialog({
-  source, secret, publicUrl, open, onOpenChange,
-}: { source: ShareSource; secret: AccountSecret | null; publicUrl: string; open: boolean; onOpenChange: (o: boolean) => void }) {
+  source, secret, publicUrl, open, onOpenChange, onCreated,
+}: {
+  source: ShareSource;
+  secret: AccountSecret | null;
+  publicUrl: string;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  /** called after a link was created (e.g. to refresh the active-share counter) */
+  onCreated?: () => void;
+}) {
   const t = useT();
   const V = t.vault;
   const expiryLabel = (h: number) => (V.expiry as Record<string, string>)[`h${h}`];
@@ -68,19 +76,18 @@ export function ShareDialog({
       const payload: SharePayload = { title: source.title, provider: source.provider, message: message.trim() || undefined };
       for (const k of selected) payload[k] = available[k];
       const enc = await encryptShare(payload, passphrase || undefined);
-      const r = await createShareLink({
+      const r = await api.createShare({
         ciphertext: enc.ciphertext,
         passSalt: enc.passSalt,
         label: source.title,
-        accountRowId: source.accountId,
-        expiresInHours: expiry,
+        accountId: source.accountId,
+        expiresAt: new Date(Date.now() + expiry * 3600_000).toISOString(),
         maxViews: views === "0" ? null : Number(views),
       });
-      if (!r.ok || !r.data) throw new Error(r.ok ? V.error : r.error);
-      const base = publicUrl || window.location.origin;
-      setLink(`${base}${r.data.path}#${enc.fragment}`);
+      setLink(shareLink(publicUrl || window.location.origin, r.id, r.token, enc.fragment));
+      onCreated?.();
     } catch (e) {
-      toast.error((e as Error).message);
+      toast.error(errorMessage(t, e));
     } finally {
       setBusy(false);
     }

@@ -1,19 +1,17 @@
-"use client";
-
-import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { Link, useNavigate } from "react-router";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Loader2, Save, KeyRound, UserRound, ShieldCheck, LifeBuoy, StickyNote, Info, LockKeyhole } from "lucide-react";
-import { saveAccount } from "@/app/actions/accounts";
-import { saveAccountSecret } from "@/app/actions/vault";
+import { api, ApiError, type AccountInput } from "@/lib/api";
+import { useData } from "@/lib/data";
+import { errorMessage, fieldErrors } from "@/lib/errors";
 import { SecretEditor, isSecretEmpty, useSecretEditor } from "./vault/secret-editor";
 import { useVault } from "./vault/vault-provider";
 import { isValidTotp } from "@/lib/crypto/totp";
 import { ACCOUNT_STATUS, PASSWORD_STATUS, TWO_FACTOR_STATUS } from "@/lib/options";
 import { useT } from "@/lib/i18n/client";
 import { optionLabel } from "@/lib/i18n/dictionary";
-import type { Account, ActionResult } from "@/lib/types";
+import type { Account } from "@/lib/types";
 import type { LookupOptions } from "@/lib/domain/view-models";
 import { Button } from "./ui/button";
 import { Field, Input, NativeSelect, Textarea } from "./ui/input";
@@ -31,19 +29,60 @@ function Section({ icon: Icon, title, description, children }: { icon: React.Ele
   );
 }
 
-export function AccountForm({ account, lookups, defaults = {} }: { account?: Account; lookups: LookupOptions; defaults?: { person?: string } }) {
-  const router = useRouter();
+/** Lenient URL like v1: "amazon.de/login" becomes "https://amazon.de/login". */
+function normalizeUrl(v: string): string {
+  const s = v.trim();
+  return s && !/^https?:\/\//i.test(s) ? `https://${s}` : s;
+}
+
+const optId = (v: FormDataEntryValue | null) => (v ? Number(v) || null : null);
+const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
+
+/** Form values → API payload (field names of docs/dev/v2-design.md). */
+function toInput(fd: FormData, archived: boolean): AccountInput {
+  return {
+    name: str(fd, "name"),
+    providerId: optId(fd.get("provider")),
+    personId: optId(fd.get("person")),
+    categoryId: optId(fd.get("category")),
+    loginUrl: normalizeUrl(str(fd, "loginUrl")),
+    username: str(fd, "username"),
+    loginEmail: str(fd, "loginEmail"),
+    customerNumber: str(fd, "customerNumber"),
+    passwordStatus: str(fd, "passwordStatus") || null,
+    twoFactorStatus: str(fd, "twoFactorStatus") || null,
+    accountStatus: str(fd, "accountStatus") || null,
+    recovery: str(fd, "recovery"),
+    passwordManagerRef: str(fd, "passwordManagerRef"),
+    notes: str(fd, "notes"),
+    archived,
+  };
+}
+
+/** API field names → form field names */
+const FIELD_ALIASES: Record<string, string> = { providerId: "provider", personId: "person", categoryId: "category" };
+
+type FormError = { message: string; fields: Record<string, string[]> };
+
+/**
+ * `envelope`: the account's encrypted secret (GET /api/accounts/{id}); render the form only once it is loaded.
+ */
+export function AccountForm({
+  account, envelope = null, lookups, defaults = {},
+}: { account?: Account; envelope?: string | null; lookups: LookupOptions; defaults?: { person?: string } }) {
+  const navigate = useNavigate();
+  const { refresh } = useData();
   const t = useT();
   const L = t.accountForm;
   const vault = useVault();
-  const [state, setState] = useState<ActionResult<{ id: number }> | null>(null);
+  const [formError, setFormError] = useState<FormError | null>(null);
   const [pending, startTransition] = useTransition();
   const [providerId, setProviderId] = useState(account?.provider ? String(account.provider.id) : "");
   const [categoryId, setCategoryId] = useState(account?.category ? String(account.category.id) : "");
   const [name, setName] = useState(account?.name ?? "");
   const provider = lookups.providers.find((p) => String(p.id) === providerId);
-  const err = state && !state.ok ? state.fieldErrors : undefined;
-  const editor = useSecretEditor(account?.id ?? null, account?.secret || null);
+  const err = formError?.fields;
+  const editor = useSecretEditor(account?.id ?? null, envelope || null);
   const busy = useRef(false);
   // If a new account was already created but its secret was not saved, the next attempt
   // updates THIS row instead of creating a second one.
@@ -75,27 +114,45 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
     }
     await new Promise<void>((done) => startTransition(async () => {
       try {
-      const r = await saveAccount(savedId.current, null, fd);
-      setState(r);
-      if (!r.ok || !r.data) return void toast.error(r.ok ? L.error : r.error);
-      const id = r.data.id;
-      savedId.current = id;
-      // Encrypt secrets only AFTER saving: the row ID is part of the encryption (AAD)
-      if (editor.state.dirty) {
+        const input = toInput(fd, account?.archived ?? false);
+        let id: number;
         try {
-          const empty = isSecretEmpty(editor.state.values);
-          const envelope = empty ? "" : await vault.encrypt(id, editor.state.values);
-          const r2 = await saveAccountSecret(id, envelope, !!editor.state.values.password);
-          if (!r2.ok) throw new Error(r2.error);
+          const r = savedId.current
+            ? await api.updateAccount(savedId.current, input)
+            : await api.createAccount(input);
+          id = r.account.id;
         } catch (x) {
-          // Stay in the form – entered credentials are kept, saving again updates the same account
-          toast.error(L.secretNotSaved((x as Error).message));
+          const fe = fieldErrors(t, x) ?? {};
+          const fields: Record<string, string[]> = {};
+          for (const [k, v] of Object.entries(fe)) fields[FIELD_ALIASES[k] ?? k] = v;
+          const message = Object.keys(fields).length ? t.errors.checkMarkedFields : errorMessage(t, x);
+          setFormError({ message, fields });
+          toast.error(message);
           return;
         }
-      }
-      toast.success(r.message ?? L.saved);
-      router.push(`/accounts/${id}`);
-      router.refresh();
+        const created = !savedId.current;
+        savedId.current = id;
+        setFormError(null);
+        // Encrypt secrets only AFTER saving: the account ID is part of the encryption (AAD)
+        if (editor.state.dirty) {
+          try {
+            const empty = isSecretEmpty(editor.state.values);
+            const env = empty ? "" : await vault.encrypt(id, editor.state.values);
+            const hasPassword = !!editor.state.values.password;
+            // Same status rules as v1: a stored password means "vault" (unless a reset is pending)
+            const current = input.passwordStatus;
+            const status = hasPassword && env && current !== "reset" ? "vault" : (!hasPassword || !env) && current === "vault" ? "unknown" : undefined;
+            await api.saveSecret(id, env, status);
+          } catch (x) {
+            // Stay in the form – entered credentials are kept, saving again updates the same account
+            toast.error(L.secretNotSaved(x instanceof ApiError || !(x instanceof Error) ? errorMessage(t, x) : x.message));
+            void refresh();
+            return;
+          }
+        }
+        toast.success(created ? t.errors.actions.accountCreated : t.errors.actions.accountSaved);
+        await refresh();
+        navigate(`/accounts/${id}`);
       } finally {
         done();
       }
@@ -196,8 +253,8 @@ export function AccountForm({ account, lookups, defaults = {} }: { account?: Acc
       </Section>
 
       <div className="sticky bottom-0 z-10 -mx-1 flex items-center justify-end gap-2 border-t bg-background/85 px-1 py-3 backdrop-blur">
-        {state && !state.ok ? <p className="mr-auto text-sm text-destructive">{state.error}</p> : null}
-        <Button asChild variant="ghost"><Link href={account ? `/accounts/${account.id}` : "/accounts"}>{t.common.cancel}</Link></Button>
+        {formError ? <p className="mr-auto text-sm text-destructive">{formError.message}</p> : null}
+        <Button asChild variant="ghost"><Link to={account ? `/accounts/${account.id}` : "/accounts"}>{t.common.cancel}</Link></Button>
         <Button type="submit" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <Save />}
           {account ? t.common.save : L.create}

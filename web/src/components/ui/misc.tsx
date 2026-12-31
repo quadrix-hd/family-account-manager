@@ -1,4 +1,3 @@
-"use client";
 import * as React from "react";
 import { Tooltip as T, Checkbox as CB } from "radix-ui";
 import { CheckIcon, MinusIcon } from "lucide-react";

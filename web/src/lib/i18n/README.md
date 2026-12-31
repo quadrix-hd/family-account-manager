@@ -4,22 +4,17 @@ The UI ships in **German** and **English**. There is no i18n library – just ty
 
 ## How the language is chosen
 
-1. Cookie `fam_locale` (set by the language switcher in the sidebar, settings and login page)
-2. `APP_LOCALE` in `.env` (fixed default for an installation, `de` or `en`)
-3. Browser language (`Accept-Language`), English as fallback
+1. `localStorage["fam_locale"]` (set by the language switcher in the sidebar, settings and login page)
+2. The installation default from the settings (`defaultLocale`, delivered by `/api/config`)
+3. Browser language (`navigator.languages`), English as fallback
 
 ## Using messages
 
 ```tsx
-// Server component, server action, route handler
-import { getT, getI18n } from "@/lib/i18n/server";
-const t = await getT();
-const { t, locale } = await getI18n();      // when you also format dates
-
-// Client component
-import { useT, useLocale } from "@/lib/i18n/client";
+import { useT, useLocale, useSetLocale } from "@/lib/i18n/client";
 const t = useT();
 const locale = useLocale();
+const setLocale = useSetLocale();   // e.g. setLocale("en")
 
 <h1>{t.accounts.title}</h1>
 <p>{t.accounts.count(12)}</p>              // functions for interpolation / plurals

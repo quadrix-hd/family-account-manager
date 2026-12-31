@@ -1,89 +1,66 @@
-# 06 – Update auf eine neue Version
+# 06 – Update
 
-## Allgemeiner Ablauf
+Bei jedem Release werden Images für `linux/amd64` und `linux/arm64` nach `ghcr.io/quadrix-hd/family-account-manager` veröffentlicht.
 
-```bash
-# 1. Backup (Baserow) – backup.sh liegt im Baserow-Ordner, siehe docs/03
-cd /opt/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh
-#    oder ohne Skript: docker compose exec -T db pg_dump -U baserow -d baserow -Fc > /root/baserow_$(date +%F).dump
-
-# 2. Neue Version holen – .env bleibt erhalten (ist nicht im Repo)
-cd /opt/family-account-manager && git pull
-#    (Installation aus ZIP: neue Version über die alte entpacken: cd /opt && unzip -o family-account-manager-<version>.zip)
-
-# 3. Neu bauen
-cd /opt/family-account-manager && docker compose pull
-
-# 4. Fehlende Tabellen/Felder in Baserow ergänzen (idempotent, ändert keine Daten)
-docker compose run --rm -it dashboard node scripts/setup-baserow.mjs --no-token
-
-# 5. Neue Variablen aus .env.example in die .env übernehmen, dann starten
-docker compose up -d
-```
-
-## 1.3.0 → 1.3.1
-
-Ab jetzt kommt das Image fertig gebaut von ghcr.io – kein `docker compose build` mehr. Einmalig umstellen:
+## Aktualisieren
 
 ```bash
 cd /opt/family-account-manager
-git pull                      # neue docker-compose.yml zeigt auf ghcr.io
-docker compose pull && docker compose up -d
-docker image rm family-account-manager:latest 2>/dev/null || true   # altes, lokal gebautes Image
+sudo docker compose pull
+sudo docker compose up -d
 ```
 
-Künftige Updates: `docker compose pull && docker compose up -d`.
-
-## 1.2 → 1.3
-
-Keine Schema-Änderungen, `setup-baserow.mjs` muss nicht laufen. Neu sind zwei optionale Variablen:
-
-| Variable | Wirkung |
-|---|---|
-| `APP_LOCALE` | Standardsprache der Oberfläche (`de` oder `en`). Ohne Angabe entscheidet die Browsersprache, Fallback Englisch. Jeder Benutzer kann die Sprache selbst umschalten. |
-| `BASEROW_SCHEMA_LANG` | Sprache der Tabellen- und Feldnamen in Baserow (`de` oder `en`, Standard `de`) |
-
-Für bestehende (deutsche) Installationen ist nichts zu tun. Wer die Oberfläche fest auf Deutsch haben will, setzt `APP_LOCALE=de`.
-
-## 1.1 → 1.2
-
-Keine Schema-Änderungen und keine neuen Pflicht-Variablen. In `COMPLETENESS_IGNORE` sind `email` und `username`
-jetzt zu `login` zusammengefasst (alte Werte funktionieren weiter).
-
-Die Backup-Skripte haben sich geändert und gehören ins Baserow-Verzeichnis:
+Oder den Installer erneut ausführen – er erkennt die Installation, aktualisiert `docker-compose.yml` (mit `.bak`-Kopie) und das Image:
 
 ```bash
-cp /opt/family-account-manager/infrastructure/baserow/{backup,restore}.sh /opt/baserow/
+curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh | sh
 ```
 
-Sie verlangen jetzt einen Verschlüsselungs-Empfänger (`BACKUP_AGE_RECIPIENT` oder `BACKUP_GPG_RECIPIENT`), siehe [03 – Backup](03-backup-wartung.md).
+Änderungen am Datenformat werden beim Start automatisch migriert (der Speicher trägt eine `schemaVersion`). Die stündlichen Snapshots
+in `data/snapshots/` und ein In-App-Backup vor größeren Updates sind dein Weg zurück.
 
-## 1.0 → 1.1
+## Image-Tags
 
-**Schritt 4** legt die Tabellen **Freigaben** und **System** an, das Feld **Tresor (verschlüsselt)** in Accounts und die
-Option „Im Tresor gespeichert“. Am Ende gibt das Skript zwei neue IDs aus. Diese und die neuen Optionen kommen in die `.env`:
+| Tag | Bedeutung |
+|---|---|
+| `latest` | Neuestes Release (Standard) |
+| `2` | Neuestes 2.x-Release |
+| `2.0` | Neuestes 2.0.x-Release (nur Fehlerbehebungen) |
+| `2.0.0` | Genau diese Version |
+| `sha-<commit>` | Ein bestimmter Build von `main` |
+
+Tag in `.env` festlegen für kontrollierte Updates:
 
 ```env
-BASEROW_SHARES_TABLE_ID=…
-BASEROW_SYSTEM_TABLE_ID=…
-PUBLIC_URL=https://accounts.example.com     # Adresse, unter der Freigabe-Links funktionieren sollen
-TRUST_PROXY_HOPS=1                          # 1 = ein Reverse Proxy (Pangolin) davor
+FAM_IMAGE=ghcr.io/quadrix-hd/family-account-manager:2.0
 ```
 
-Der bestehende Datenbank-Token muss nicht erneuert werden, weil er für die ganze Datenbank gilt und die neuen Tabellen damit abdeckt.
+## Zurückrollen
 
-Nach dem Update sind alle Sitzungen abgemeldet (neues Sitzungsformat), du musst dich also einmal neu einloggen.
+```bash
+cd /opt/family-account-manager
+sudo docker compose down
+sudo cp -a data data.before-rollback
+# FAM_IMAGE=ghcr.io/quadrix-hd/family-account-manager:<vorherige Version> in .env
+sudo docker compose up -d
+```
 
-**Danach:** in der Seitenleiste auf **„Tresor einrichten“** klicken, Master-Passwort festlegen und den **Wiederherstellungsschlüssel sichern**.
+Hat die neuere Version den Speicher bereits auf ein neueres Schema migriert, kann eine ältere Version ihn eventuell nicht öffnen. Dann den letzten Snapshot von vor dem Update
+([03](03-backup-wiederherstellung.md#automatische-snapshots)) oder das In-App-Backup wiederherstellen.
 
-**Freigabe-Links mit Pangolin-Auth:** Wenn vor dem Dashboard eine Pangolin-Authentifizierung hängt, müssen Empfänger die
-Freigabe-Seite ohne Login erreichen können. Lege in der Pangolin-Ressource Regeln an, die diese Pfade **ohne Auth** durchlassen:
+## Automatische Updates
 
-| Pfad | Zweck |
-|---|---|
-| `/s/*` | Freigabe-Seite |
-| `/api/share/open` | liefert den verschlüsselten Inhalt |
-| `/_next/*` | JavaScript/CSS der Seite |
+Watchtower oder diun (nur Benachrichtigung) funktionieren mit dem Image.
+Für eine passwortmanager-ähnliche App empfehlen wir Benachrichtigungen plus manuelle Updates, oder einen Minor-Tag (`2.0`) für automatische Bugfix-Updates.
 
-Alles andere bleibt hinter Pangolin. Die Pfade selbst sind sicher: Ohne den Schlüssel im Link ist der Inhalt nicht lesbar,
-der Zugriff ist rate-limitiert, und ungültige Links liefern immer dieselbe Antwort.
+## Versionshinweise
+
+### 1.x → 2.0
+
+Eine Neuentwicklung ohne Baserow – kein In-place-Update. v2 neben v1 installieren und migrieren: [07 – Migration von v1](07-migration-von-v1.md).
+
+> [!WARNING]
+> v1-Installationen mit `:latest` müssen das v1-Image **vor** dem nächsten `docker compose pull` festlegen, sonst bekommen sie v2 mit inkompatibler Konfiguration:
+> `DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3` in der v1-`.env`.
+
+Hinweise zu älteren v1-Versionen stehen im [`v1`-Branch](https://github.com/quadrix-hd/family-account-manager/blob/v1/docs/de/06-update.md).

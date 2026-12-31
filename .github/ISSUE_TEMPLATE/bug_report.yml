@@ -21,14 +21,17 @@ body:
     id: version
     attributes:
       label: Version
-      placeholder: "e.g. 1.3.0 (see Settings or package.json)"
+      placeholder: "e.g. 2.0.0 (see Settings → General, or `docker compose images`)"
     validations:
       required: true
-  - type: input
-    id: baserow
+  - type: dropdown
+    id: install
     attributes:
-      label: Baserow version
-      placeholder: "e.g. 3.0.2"
+      label: Installation method
+      options:
+        - install.sh
+        - Docker Compose (manual)
+        - Built from source
   - type: dropdown
     id: locale
     attributes:
@@ -40,5 +43,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: "Output of `docker compose logs dashboard` (remove tokens/passwords first!)"
+      description: "Output of `docker compose logs fam` (the logs contain no secrets, but please check for personal data)"
       render: text

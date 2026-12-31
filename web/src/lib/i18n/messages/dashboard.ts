@@ -8,7 +8,7 @@ export const dashboard = defineMessages({
     welcome: "Willkommen im Family Account Manager.",
     empty: {
       title: "Noch keine Daten",
-      description: "Lege zuerst die Familienmitglieder an und erfasse dann ihre Accounts. Kategorien sind bereits vorbereitet.",
+      description: "Lege zuerst die Familienmitglieder an und erfasse dann ihre Accounts.",
       addPerson: "Familienmitglied anlegen",
       addAccount: "Account erfassen",
     },
@@ -26,7 +26,7 @@ export const dashboard = defineMessages({
       loginUnknown: "Login unbekannt",
       passwordUnknown: "Passwort unbekannt",
     },
-    recent: { title: "Zuletzt bearbeitet", description: "Die neuesten Änderungen in Baserow", empty: "Noch keine Accounts." },
+    recent: { title: "Zuletzt bearbeitet", description: "Die neuesten Änderungen", empty: "Noch keine Accounts." },
     all: "Alle",
     quick: {
       title: "Schnellaktionen",
@@ -65,7 +65,7 @@ export const dashboard = defineMessages({
     welcome: "Welcome to Family Account Manager.",
     empty: {
       title: "No data yet",
-      description: "Start by adding your family members, then record their accounts. Categories are already set up.",
+      description: "Start by adding your family members, then record their accounts.",
       addPerson: "Add family member",
       addAccount: "Add account",
     },
@@ -83,7 +83,7 @@ export const dashboard = defineMessages({
       loginUnknown: "Login unknown",
       passwordUnknown: "Password unknown",
     },
-    recent: { title: "Recently edited", description: "The latest changes in Baserow", empty: "No accounts yet." },
+    recent: { title: "Recently edited", description: "The latest changes", empty: "No accounts yet." },
     all: "All",
     quick: {
       title: "Quick actions",

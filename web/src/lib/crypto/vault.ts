@@ -1,4 +1,3 @@
-"use client";
 /**
  * End-to-end encryption in the browser. The server NEVER sees plaintext or keys.
  *
@@ -121,7 +120,7 @@ async function unwrapRaw(meta: VaultMeta, by: { password: string } | { recovery:
     return await open(await recoveryKek(parseRecoveryKey(by.recovery)), meta.wrapRk, "vault-key");
   } catch (e) {
     if (e instanceof Error && e.message === "ERR_INCOMPLETE_RECOVERY_KEY") throw e;
-    throw new Error("password" in by ? "ERR_WRONG_PASSWORD" : "ERR_WRONG_RECOVERY_KEY");
+    throw new Error("password" in by ? "ERR_WRONG_PASSWORD" : "ERR_WRONG_RECOVERY_KEY", { cause: e });
   }
 }
 

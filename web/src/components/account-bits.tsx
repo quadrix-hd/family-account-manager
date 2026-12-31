@@ -1,5 +1,4 @@
-"use client";
-import Link from "next/link";
+import { Link } from "react-router";
 import { EntityAvatar } from "./entity-avatar";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "@/lib/i18n/format";
@@ -29,7 +28,7 @@ export function AccountListItem({ a, showIssues, className }: { a: AccountRow; s
   const t = useT();
   const locale = useLocale();
   return (
-    <Link href={`/accounts/${a.id}`} className={cn("group flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-accent/60", className)}>
+    <Link to={`/accounts/${a.id}`} className={cn("group flex items-center gap-3 rounded-lg px-2 py-2 transition hover:bg-accent/60", className)}>
       <AccountIcon a={a} size="sm" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-sm font-medium">{a.name}</div>

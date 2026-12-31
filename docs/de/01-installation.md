@@ -1,149 +1,150 @@
-# 01 – Installation auf dem Homeserver
+# 01 – Installation
 
-Voraussetzung: ein Linux-Server (Debian/Ubuntu o. ä.) mit Internetzugang. Es wird **nichts** als vorinstalliert angenommen.
+Family Account Manager v2 ist ein einzelner Container. Alle Daten liegen in einem Verzeichnis (`data/`), die Konfiguration in einer Datei (`.env`).
 
-## 1. Docker installieren
+**Voraussetzungen**
 
-```bash
-curl -fsSL https://get.docker.com | sudo sh
-sudo usermod -aG docker $USER      # danach einmal ab- und wieder anmelden
-docker version && docker compose version
-```
+- Linux-Server, `amd64` oder `arm64` (VM, LXC mit Docker, Raspberry Pi 4/5 …)
+- Docker Engine mit Compose-Plugin – der Installer kann Docker für dich installieren
+- Für Zugriff von außerhalb des Heimnetzes: eine (Sub-)Domain und ein Reverse Proxy mit HTTPS ([04 – Reverse Proxy](04-reverse-proxy.md))
 
-> Docker umgeht `ufw`-Regeln für veröffentlichte Ports. Deshalb binden beide Stacks standardmäßig nur an `127.0.0.1`. Erreichbar sind sie dann über den Reverse Proxy (siehe [04](04-reverse-proxy-netzwerk.md)).
+Ressourcen: ca. 20 MB Image, typischerweise 20–50 MB RAM.
 
-## 2. Projekt ablegen
+## Variante A – Installation mit einem Befehl (empfohlen)
 
 ```bash
-sudo git clone https://github.com/quadrix-hd/family-account-manager.git /opt/family-account-manager
-cd /opt/family-account-manager
+curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh | sh
 ```
 
-## 3. Gemeinsames Docker-Netzwerk
-
-Dashboard und Baserow sind **zwei unabhängige Compose-Projekte**. Sie sprechen über ein externes Netzwerk miteinander:
+Wer das Skript vorher lesen möchte:
 
 ```bash
-docker network create baserow-shared
+curl -fsSLO https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh
+less install.sh
+sh install.sh
 ```
 
-## 4. Baserow starten
+### Was der Installer macht
 
-```bash
-cd infrastructure/baserow
-cp .env.example .env && chmod 600 .env
-```
-
-In `.env` setzen:
-
-| Variable | Wert |
+| Schritt | Details |
 |---|---|
-| `BASEROW_PUBLIC_URL` | Adresse im Browser, z. B. `https://baserow.example.com`. Muss exakt stimmen! |
-| `SECRET_KEY` | `openssl rand -hex 32` – **nie ändern, mitsichern** |
-| `POSTGRES_PASSWORD` | `openssl rand -hex 24` |
-| `REDIS_PASSWORD` | `openssl rand -hex 24` |
-| `BASEROW_BIND` / `BASEROW_PORT` | Standard `127.0.0.1:8080`. Läuft der Reverse Proxy auf einem anderen Host, die LAN-IP des Servers eintragen und per Firewall nur den Proxy (z. B. Newt) zulassen. |
+| Rechte | Läuft als root oder nutzt `sudo` |
+| Docker | Prüft Docker, den Daemon und das Compose-Plugin. Fehlt Docker, fragt er, bevor er es über das offizielle Skript `get.docker.com` installiert |
+| Fragen | Installationsverzeichnis (`/opt/family-account-manager`), Bind-Adresse (`127.0.0.1`), Port (`3000`, ein freier wird vorgeschlagen), Reverse Proxy ja/nein (→ `FAM_TRUST_PROXY_HOPS`), Zeitzone (vom System) |
+| Dateien | Lädt `docker-compose.yml`, schreibt `.env` mit neuem `FAM_SECRET_KEY` (Modus `600`) |
+| Datenverzeichnis | Legt `data/` mit Besitzer uid/gid `65532` (Container-Benutzer) und Modus `700` an |
+| Start | `docker compose pull && docker compose up -d`, wartet auf `/api/health` |
+| Ergebnis | Gibt den Setup-Link `http://<server>:<port>/setup?token=…` aus und erinnert an die Sicherung des Schlüssels |
+
+**Bind-Adresse:** `127.0.0.1` heißt, nur Programme auf demselben Server (dein Reverse Proxy) erreichen die App – die sicherste Wahl.
+`0.0.0.0` macht sie im ganzen Netz erreichbar; dann sollte eine Firewall nur den Reverse Proxy durchlassen
+(direkt erreichbare Ports umgehen ein vorgeschaltetes SSO, und Clients können ihre IP für die Login-Sperre fälschen).
+
+**SSH-Tunnel:** Ist die App an `127.0.0.1` gebunden und der Reverse Proxy noch nicht eingerichtet, öffnest du das Setup über einen Tunnel:
 
 ```bash
-docker compose up -d
-docker compose ps                 # alle drei Container "healthy"/"running"
-docker compose logs -f baserow    # warten auf "Baserow is now available" (erster Start dauert ein paar Minuten)
+ssh -L 3000:127.0.0.1:3000 user@dein-server     # dann lokal http://127.0.0.1:3000/setup?token=… öffnen
 ```
 
-Dann im Browser `BASEROW_PUBLIC_URL` öffnen (für einen ersten Test ohne Proxy: `http://127.0.0.1:8080`, z. B. per SSH-Tunnel `ssh -L 8080:127.0.0.1:8080 server`).
+### Erneut ausführen
 
-**Admin-Account anlegen:** Auf der Startseite registrieren. Der **erste** registrierte Benutzer wird automatisch Instanz-Admin. Danach unter *Admin → Einstellungen* „Registrierung erlauben“ deaktivieren.
+Enthält das Verzeichnis schon eine v2-Installation, bietet der Installer ein **Update** an: Er lädt die aktuelle
+`docker-compose.yml` (die alte bleibt als `docker-compose.yml.bak-<datum>`), zieht das Image und startet den Container neu.
+`.env` und `data/` werden nie angefasst. Eigene Compose-Änderungen gehören in `docker-compose.override.yml` – Docker Compose lädt sie automatisch.
 
-## 5. Dashboard konfigurieren
+Enthält das Verzeichnis eine **v1**-Installation (Baserow-Variablen in `.env`), verweigert der Installer es und schlägt
+`/opt/family-account-manager-v2` vor – siehe [07 – Migration von v1](07-migration-von-v1.md).
+
+### Ohne Rückfragen
+
+Alle Fragen lassen sich über Umgebungsvariablen beantworten. Ohne Terminal (z. B. Ansible, cloud-init) werden automatisch die Standardwerte genutzt.
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `FAM_NONINTERACTIVE` | `0` | `1` = nie fragen |
+| `FAM_DIR` | `/opt/family-account-manager` | Installationsverzeichnis |
+| `FAM_BIND` | `127.0.0.1` | Bind-Adresse |
+| `FAM_PORT` | `3000` | Host-Port |
+| `FAM_TRUST_PROXY_HOPS` | `1` bei `127.0.0.1`, sonst `0` | Vorgeschaltete Reverse Proxys |
+| `FAM_TZ` | Zeitzone des Systems | Zeitzone |
+| `FAM_IMAGE` | – | Image festlegen, z. B. `ghcr.io/quadrix-hd/family-account-manager:2.0.0` |
+| `FAM_INSTALL_DOCKER` | `0` | `1` = Docker ohne Rückfrage installieren, falls es fehlt |
+| `FAM_REF` | `main` | Git-Branch/Tag, von dem `docker-compose.yml` geladen wird |
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/install.sh \
+  | sudo FAM_NONINTERACTIVE=1 FAM_DIR=/opt/fam FAM_PORT=3000 FAM_BIND=127.0.0.1 sh
+```
+
+## Variante B – manuell mit Docker Compose
+
+```bash
+sudo mkdir -p /opt/family-account-manager && cd /opt/family-account-manager
+sudo curl -fsSLO https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/docker-compose.yml
+sudo curl -fsSL -o .env https://raw.githubusercontent.com/quadrix-hd/family-account-manager/main/.env.example
+
+# Schlüssel erzeugen und Datei schützen
+sudo sed -i "s|^FAM_SECRET_KEY=.*|FAM_SECRET_KEY=$(openssl rand -base64 32)|" .env
+sudo chmod 600 .env
+
+# Der Container läuft als uid/gid 65532 und muss das Datenverzeichnis besitzen
+sudo mkdir -p data && sudo chown 65532:65532 data && sudo chmod 700 data
+
+sudo docker compose up -d
+sudo docker compose logs fam | grep -i setup      # oder: sudo cat data/setup-token
+```
+
+`http://127.0.0.1:3000/setup?token=<token>` öffnen.
+
+> [!NOTE]
+> **Permission denied auf `/data`?** Das Datenverzeichnis gehört nicht uid 65532. Beheben mit
+> `sudo chown -R 65532:65532 data`. Alternativ den Container mit eigenem Benutzer starten: `user: "1000:1000"`
+> für den Service in `docker-compose.override.yml` und `data/` entsprechend zuweisen.
+
+### Ohne Compose
+
+```bash
+docker run -d --name fam --restart unless-stopped \
+  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  -p 127.0.0.1:3000:3000 -v /opt/fam/data:/data --env-file /opt/fam/.env \
+  ghcr.io/quadrix-hd/family-account-manager:latest
+```
+
+## Der Setup-Assistent
+
+Beim ersten Start erzeugt der Server ein zufälliges **Setup-Token**, schreibt es nach `data/setup-token` (Modus `600`) und loggt die Setup-URL einmal.
+Ohne dieses Token kann niemand deine frische Installation übernehmen – auch wenn sie aus dem Internet erreichbar ist.
+
+Der Assistent fragt nach:
+
+1. **Sprache** des Assistenten und Standardsprache der Installation
+2. **Start:** Neuinstallation oder **Migration von v1** ([07](07-migration-von-v1.md))
+3. **Admin-Konto:** Benutzername und Passwort (mindestens 12 Zeichen)
+4. **App:** Name und öffentliche URL (z. B. `https://accounts.example.com` – für Freigabe-Links), optional Standard-Kategorien
+
+Nach dem Setup bist du angemeldet, die Token-Datei wird gelöscht und der Setup-Endpunkt ist dauerhaft geschlossen.
+Empfohlen danach: **Tresor** einrichten (Master-Passwort + Wiederherstellungsschlüssel), **Zwei-Faktor-Login** unter
+*Einstellungen → Sicherheit* aktivieren, ein erstes **Backup** erstellen ([03](03-backup-wiederherstellung.md)).
+
+## Deinstallation
 
 ```bash
 cd /opt/family-account-manager
-cp .env.example .env && chmod 600 .env
-docker compose pull      # fertiges Image von ghcr.io (amd64 + arm64)
+sudo docker compose down            # stoppt und entfernt Container und Netzwerk
+sudo rm -rf /opt/family-account-manager   # löscht .env UND alle Daten – unwiderruflich!
+sudo docker image rm ghcr.io/quadrix-hd/family-account-manager:latest
 ```
 
-**Login-Passwort festlegen:**
+Vorher ein Backup erstellen, falls du die Daten noch brauchen könntest.
 
-```bash
-docker compose run --rm -it dashboard node scripts/hash-password.mjs
-```
+## Fehlerbehebung
 
-Die ausgegebenen Zeilen `ADMIN_PASSWORD_HASH=…` und `SESSION_SECRET=…` in die `.env` übernehmen.
-
-**Baserow-Schema automatisch anlegen:**
-
-```bash
-docker compose run --rm -it dashboard node scripts/setup-baserow.mjs
-```
-
-Tabellen- und Feldnamen legt das Skript standardmäßig auf Deutsch an. Für englische Namen `--lang en` anhängen
-(`… setup-baserow.mjs --lang en`). Die Sprache des Schemas ist unabhängig von der Sprache der Oberfläche.
-
-Das Skript fragt nach Baserow-E-Mail und -Passwort (werden nicht gespeichert) und legt Datenbank, sechs Tabellen, alle Felder, Relationen, Select-Optionen und die Standard-Kategorien an. Außerdem erzeugt es einen **auf diese Datenbank beschränkten Token**. Am Ende gibt es diese Werte aus:
-
-```
-BASEROW_ACCOUNTS_TABLE_ID=…
-BASEROW_PERSONS_TABLE_ID=…
-BASEROW_CATEGORIES_TABLE_ID=…
-BASEROW_PROVIDERS_TABLE_ID=…
-BASEROW_SHARES_TABLE_ID=…
-BASEROW_SYSTEM_TABLE_ID=…
-BASEROW_SCHEMA_LANG=de
-BASEROW_API_TOKEN=…
-```
-
-→ in die `.env` des Dashboards eintragen. `BASEROW_URL` bleibt `http://baserow` (interner Name im Netz `baserow-shared`). Zusätzlich setzen:
-
-```env
-PUBLIC_URL=https://accounts.example.com   # öffentliche Adresse – für Freigabe-Links
-TRUST_PROXY_HOPS=1                        # Anzahl Reverse Proxys davor (Pangolin = 1)
-APP_LOCALE=de                             # optional: Standardsprache der Oberfläche (de|en)
-```
-
-Ohne `APP_LOCALE` richtet sich die Oberfläche nach der Browsersprache (Fallback Englisch). Jeder Benutzer kann die Sprache
-in der Seitenleiste, in den Einstellungen und auf der Login-Seite umschalten (gespeichert per Cookie).
-
-Optional über 180 gängige Anbieter anlegen: `docker compose run --rm dashboard node scripts/seed-providers.mjs`
-
-Details, manuelle Einrichtung und Erklärungen: [02 – Baserow-Einrichtung](02-baserow-einrichtung.md).
-
-## 6. Dashboard starten
-
-```bash
-docker compose up -d
-docker compose ps
-docker compose logs -f dashboard
-```
-
-Aufruf: `http://127.0.0.1:3000` bzw. über den Reverse Proxy. Unter **Einstellungen** zeigt die App den Verbindungsstatus und eine **Schema-Prüfung**.
-
-## 7. Reverse Proxy / HTTPS
-
-Beide Dienste per HTTPS veröffentlichen, z. B.:
-
-- `https://baserow.example.com` → `http://<server>:8080`
-- `https://accounts.example.com` → `http://<server>:3000`
-
-Beispiele für Pangolin, Caddy und Nginx Proxy Manager: [04](04-reverse-proxy-netzwerk.md).
-
-> Das Dashboard enthält sensible Daten. Nicht ohne HTTPS und nicht ohne zusätzliche Absicherung (VPN, SSO-Vorschaltung, IP-Allowlist) ins offene Internet stellen.
-
-## 8. Backups einrichten
-
-```bash
-cd /opt/family-account-manager/infrastructure/baserow
-BACKUP_AGE_RECIPIENT=age1… ./backup.sh            # Test (Schlüssel: age-keygen -o ~/age-key.txt)
-crontab -e             # 15 3 * * * cd /opt/family-account-manager/infrastructure/baserow && BACKUP_AGE_RECIPIENT=age1… ./backup.sh >> backup.log 2>&1
-```
-
-Details und Verschlüsselung: [03 – Backup & Wartung](03-backup-wartung.md).
-
-## Nützliche Befehle
-
-| Zweck | Befehl |
+| Symptom | Ursache / Lösung |
 |---|---|
-| Status | `docker compose ps` |
-| Logs | `docker compose logs -f` |
-| Neustart | `docker compose restart` |
-| Stoppen | `docker compose down` (Daten bleiben in den Volumes) |
-| Dashboard-Update | `docker compose pull && docker compose up -d` |
+| Container startet neu, Log meldet `permission denied` für `/data` | `sudo chown -R 65532:65532 data` |
+| Log warnt, dass `FAM_SECRET_KEY` fehlt | Der Server hat `data/secret.key` erzeugt – Schlüssel und Daten liegen zusammen. Schlüssel in die `.env` übernehmen ([02](02-konfiguration.md#fam_secret_key)) |
+| `invalid_setup_token` | Aktuelles Token aus `data/setup-token` (oder aus dem Log: `docker compose logs fam`) verwenden |
+| Setup-Link öffnet nicht | App an `127.0.0.1` gebunden – Reverse Proxy oder obigen SSH-Tunnel nutzen |
+| Login-Schleife über HTTP | `FAM_COOKIE_SECURE=true` ohne HTTPS – auf `auto` setzen |
+| Port belegt | `FAM_PORT` in `.env` ändern, dann `docker compose up -d` |
+| Ausgesperrt (Passwort vergessen / 2FA-Gerät verloren) | `fam reset-password` / `fam disable-totp` bei gestopptem Container ([02](02-konfiguration.md#cli-befehle)) |

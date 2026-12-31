@@ -1,8 +1,8 @@
-"use client";
-
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getVaultState, initVault, updateVaultMeta } from "@/app/actions/vault";
+import { api } from "@/lib/api";
+import { useData } from "@/lib/data";
+import { errorMessage } from "@/lib/errors";
 import {
   createVault, decryptSecret, encryptSecret, rewrapPassword, rewrapRecovery, unlockVault,
   type AccountSecret, type VaultMeta,
@@ -63,7 +63,10 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<VaultStatus>("loading");
   const [meta, setMeta] = useState<VaultMeta | null>(null);
   const [dialog, setDialog] = useState<null | "unlock" | "setup" | "recover">(null);
-  const [autoLockMinutes, setAutoLock] = useState(15);
+  const { settings, refresh: refreshData } = useData();
+  // Local override until the saved settings come back from the server
+  const [autoLockOverride, setAutoLockOverride] = useState<number | null>(null);
+  const autoLockMinutes = autoLockOverride ?? (settings?.autoLockMinutes || 15);
   const keyRef = useRef<CryptoKey | null>(null);
   const waiters = useRef<((ok: boolean) => void)[]>([]);
   const lastActivity = useRef(0);
@@ -73,22 +76,19 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   };
 
   const refresh = useCallback(async () => {
-    const r = await getVaultState();
-    if (!r.ok || !r.data) {
+    try {
+      const r = await api.vault();
+      setMeta(r.meta);
+      setStatus(r.meta ? (keyRef.current ? "unlocked" : "locked") : "uninitialized");
+    } catch {
       setStatus("error");
-      return;
     }
-    if (!r.data.enabled) return setStatus("disabled");
-    setMeta(r.data.meta as VaultMeta | null);
-    setStatus(r.data.meta ? (keyRef.current ? "unlocked" : "locked") : "uninitialized");
   }, []);
 
   useEffect(() => {
     lastActivity.current = Date.now();
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load once after mount
     void refresh();
-    const saved = Number(localStorage.getItem("fam-autolock"));
-    if (saved) setAutoLock(saved);
   }, [refresh]);
 
   const lock = useCallback(() => {
@@ -96,26 +96,40 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     setStatus((s) => (s === "unlocked" ? "locked" : s));
   }, []);
 
-  // Auto-lock on inactivity
+  // Auto-lock on inactivity. Time in a hidden tab counts as inactive; browsers throttle timers
+  // in background tabs, so the check also runs as soon as the tab becomes visible again.
   useEffect(() => {
     const bump = () => (lastActivity.current = Date.now());
     const events = ["pointerdown", "keydown", "scroll"] as const;
     events.forEach((e) => window.addEventListener(e, bump, { passive: true }));
-    const iv = setInterval(() => {
+    const check = () => {
       if (keyRef.current && Date.now() - lastActivity.current > autoLockMinutes * 60_000) {
         lock();
         toast(t.vault.autoLocked);
       }
-    }, 10_000);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const iv = setInterval(check, 10_000);
     return () => {
       events.forEach((e) => window.removeEventListener(e, bump));
+      document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(iv);
     };
   }, [autoLockMinutes, lock, t]);
 
   const setAutoLockMinutes = (m: number) => {
-    setAutoLock(m);
-    localStorage.setItem("fam-autolock", String(m));
+    setAutoLockOverride(m);
+    if (!settings) return;
+    api.saveSettings({ ...settings, autoLockMinutes: m }).then(
+      () => refreshData().finally(() => setAutoLockOverride(null)),
+      (e) => {
+        setAutoLockOverride(null);
+        toast.error(errorMessage(t, e));
+      },
+    );
   };
 
   const ensureUnlocked = useCallback(async () => {
@@ -123,12 +137,14 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     let current = status;
     if (current === "loading" || current === "error") {
       // Status not loaded yet (click right after page load): load it now instead of ignoring the click
-      const r = await getVaultState();
-      if (r.ok && r.data) {
-        current = !r.data.enabled ? "disabled" : r.data.meta ? "locked" : "uninitialized";
-        setMeta(r.data.meta as VaultMeta | null);
+      try {
+        const r = await api.vault();
+        current = r.meta ? "locked" : "uninitialized";
+        setMeta(r.meta);
         setStatus(current);
-      } else current = "error";
+      } catch {
+        current = "error";
+      }
     }
     if (current === "error") {
       toast.error(t.vault.stateLoadFailed);
@@ -145,6 +161,10 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const rethrow = (e: unknown): never => {
     throw localizeError(t, e);
   };
+  /** API errors carry only a code – turn them into a translated Error for the dialogs. */
+  const apiError = (e: unknown): never => {
+    throw new Error(errorMessage(t, e));
+  };
 
   const unlock = async (password: string) => {
     if (!meta) throw new Error(t.vault.noVault);
@@ -155,8 +175,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
 
   const setup = async (password: string) => {
     const { meta: m, key, recoveryKey } = await createVault(password);
-    const r = await initVault(m);
-    if (!r.ok) throw new Error(r.error);
+    await api.initVault(m).catch(apiError);
     keyRef.current = key;
     setMeta(m);
     setStatus("unlocked");
@@ -166,8 +185,7 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const recover = async (recoveryKey: string, newPassword: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const m = await rewrapPassword(meta, { recovery: recoveryKey }, newPassword).catch(rethrow);
-    const r = await updateVaultMeta(m);
-    if (!r.ok) throw new Error(r.error);
+    await api.updateVault(m).catch(apiError);
     setMeta(m);
     keyRef.current = await unlockVault(m, { password: newPassword });
     setStatus("unlocked");
@@ -176,16 +194,14 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const changePassword = async (oldPassword: string, newPassword: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const m = await rewrapPassword(meta, { password: oldPassword }, newPassword).catch(rethrow);
-    const r = await updateVaultMeta(m);
-    if (!r.ok) throw new Error(r.error);
+    await api.updateVault(m).catch(apiError);
     setMeta(m);
   };
 
   const regenerateRecovery = async (password: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const { meta: m, recoveryKey } = await rewrapRecovery(meta, password).catch(rethrow);
-    const r = await updateVaultMeta(m);
-    if (!r.ok) throw new Error(r.error);
+    await api.updateVault(m).catch(apiError);
     setMeta(m);
     return recoveryKey;
   };

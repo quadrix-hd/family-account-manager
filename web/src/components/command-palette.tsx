@@ -1,21 +1,24 @@
-"use client";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router";
 import { Command } from "cmdk";
 import { Dialog as D } from "radix-ui";
 import {
-  LayoutDashboard, KeyRound, Users, Tags, Building2, CircleAlert, Settings, Plus, UserPlus, Search, Loader2, CornerDownLeft, Link2, Upload,
+  LayoutDashboard, KeyRound, Users, Tags, Building2, CircleAlert, Settings, Plus, UserPlus, Search, CornerDownLeft, Link2, Upload,
 } from "lucide-react";
 import { EntityAvatar } from "./entity-avatar";
 import { CategoryIcon } from "./category-icon";
 import { Kbd } from "./ui/misc";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { INTL_LOCALE } from "@/lib/i18n/config";
 import type { Messages } from "@/lib/i18n/dictionary";
+import { useData } from "@/lib/data";
+import { matches, rank } from "@/lib/domain/search";
+import type { Snapshot } from "@/lib/types";
 
 type Results = {
-  accounts: { id: number; name: string; sub: string; provider: string }[];
+  accounts: { id: number; name: string; sub: string; provider: string; logo: string | null }[];
   persons: { id: number; name: string; sub: string; avatar: string | null }[];
-  providers: { id: number; name: string; sub: string }[];
+  providers: { id: number; name: string; sub: string; logo: string | null }[];
   categories: { id: number; name: string; icon: string; color: string }[];
 };
 const EMPTY: Results = { accounts: [], persons: [], providers: [], categories: [] };
@@ -32,19 +35,48 @@ const NAV: { href: string; label: (t: Messages) => string; icon: React.ElementTy
   { href: "/settings", label: (t) => t.shell.nav.settings, icon: Settings },
 ];
 
-/** Open via Ctrl/Cmd+K or the "open-command-palette" event */
+/** Global search over the in-memory snapshot (v1 did this in /api/search). */
+export function searchSnapshot(s: Snapshot, query: string, t: Messages, collator: Intl.Collator): Results {
+  const q = query.slice(0, 100).trim();
+  if (!q) return EMPTY;
+  const sortBy = <T extends { name: string }>(arr: T[]) => arr.sort((a, b) => rank(a.name, q) - rank(b.name, q) || collator.compare(a.name, b.name));
+  const providerById = new Map(s.providers.map((p) => [p.id, p]));
+  const accounts = sortBy(
+    s.accounts.filter((a) => matches([a.name, a.provider?.name, a.username, a.loginEmail, a.person?.name, a.category?.name, a.customerNumber], q)),
+  )
+    .slice(0, 12)
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      sub: [a.person?.name, a.loginEmail || a.username, a.archived ? t.search.archived : ""].filter(Boolean).join(" · "),
+      provider: a.provider?.name ?? "",
+      logo: (a.provider && providerById.get(a.provider.id)?.logo?.url) || null,
+    }));
+  const persons = sortBy(s.persons.filter((p) => matches([p.name, ...p.emails, p.phone, p.relation], q)))
+    .slice(0, 5)
+    .map((p) => ({ id: p.id, name: p.name, sub: t.search.accountCount(p.accountIds.length), avatar: p.avatar?.url || null }));
+  const providers = sortBy(s.providers.filter((p) => matches([p.name, p.website, p.category?.name], q)))
+    .slice(0, 5)
+    .map((p) => ({ id: p.id, name: p.name, sub: p.category?.name ?? "", logo: p.logo?.url || null }));
+  const categories = sortBy(s.categories.filter((c) => matches([c.name, c.description], q)))
+    .slice(0, 5)
+    .map((c) => ({ id: c.id, name: c.name, icon: c.icon, color: c.color }));
+  return { accounts, persons, providers, categories };
+}
+
+/** Open via Ctrl/Cmd+K, "/" or the "open-command-palette" event */
 export function openCommandPalette() {
   window.dispatchEvent(new Event("open-command-palette"));
 }
 
 export function CommandPalette() {
-  const router = useRouter();
+  const navigate = useNavigate();
   const tr = useT();
+  const locale = useLocale();
+  const { data } = useData();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const [res, setRes] = useState<Results>(EMPTY);
-  const [loading, setLoading] = useState(false);
-  const ctrl = useRef<AbortController | null>(null);
+  const deferred = useDeferredValue(q);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -52,7 +84,8 @@ export function CommandPalette() {
         e.preventDefault();
         setOpen((o) => !o);
       }
-      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement)?.tagName)) {
+      const el = e.target as HTMLElement | null;
+      if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(el?.tagName ?? "") && !el?.isContentEditable) {
         e.preventDefault();
         setOpen(true);
       }
@@ -66,33 +99,16 @@ export function CommandPalette() {
     };
   }, []);
 
-  useEffect(() => {
-    const term = q.trim();
-    if (!term) return;
-    const t = setTimeout(async () => {
-      ctrl.current?.abort();
-      ctrl.current = new AbortController();
-      setLoading(true);
-      try {
-        const r = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.current.signal });
-        if (r.ok) setRes(await r.json());
-      } catch {
-        /* aborted */
-      } finally {
-        setLoading(false);
-      }
-    }, 140);
-    return () => clearTimeout(t);
-  }, [q]);
+  const collator = useMemo(() => new Intl.Collator(INTL_LOCALE[locale]), [locale]);
+  const res = useMemo(() => (data ? searchSnapshot(data, deferred, tr, collator) : EMPTY), [data, deferred, tr, collator]);
 
   const go = useCallback(
     (href: string) => {
       setOpen(false);
       setQ("");
-      setRes(EMPTY);
-      router.push(href);
+      navigate(href);
     },
-    [router],
+    [navigate],
   );
 
   const term = q.trim();
@@ -109,20 +125,17 @@ export function CommandPalette() {
           <D.Title className="sr-only">{tr.search.title}</D.Title>
           <Command shouldFilter={false} loop>
             <div className="flex items-center gap-2.5 border-b px-4">
-              {loading ? <Loader2 className="size-4 animate-spin text-muted-foreground" /> : <Search className="size-4 text-muted-foreground" />}
+              <Search className="size-4 text-muted-foreground" />
               <Command.Input
                 value={q}
-                onValueChange={(v) => {
-                  setQ(v);
-                  if (!v.trim()) setRes(EMPTY);
-                }}
+                onValueChange={setQ}
                 placeholder={tr.search.placeholder}
                 className="h-13 flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted-foreground/70"
               />
               <Kbd>ESC</Kbd>
             </div>
             <Command.List className="max-h-[min(60vh,440px)] overflow-y-auto scrollbar-thin pb-2">
-              {term && !loading && total === 0 ? (
+              {term && total === 0 ? (
                 <Command.Empty className="py-12 text-center text-sm text-muted-foreground">{tr.search.noResults(term)}</Command.Empty>
               ) : null}
 
@@ -147,7 +160,7 @@ export function CommandPalette() {
                 <Command.Group heading={tr.search.groups.accounts} className={group}>
                   {shown.accounts.map((a) => (
                     <Command.Item key={`a${a.id}`} value={`a${a.id}`} className={item} onSelect={() => go(`/accounts/${a.id}`)}>
-                      <EntityAvatar name={a.provider || a.name} size="sm" shape="square" />
+                      <EntityAvatar name={a.provider || a.name} src={a.logo} size="sm" shape="square" />
                       <div className="min-w-0 flex-1">
                         <div className="truncate">{a.name}</div>
                         {a.sub ? <div className="truncate text-xs text-muted-foreground">{a.sub}</div> : null}
@@ -172,7 +185,7 @@ export function CommandPalette() {
                 <Command.Group heading={tr.search.groups.providers} className={group}>
                   {shown.providers.map((p) => (
                     <Command.Item key={`v${p.id}`} value={`v${p.id}`} className={item} onSelect={() => go(`/accounts?provider=${p.id}`)}>
-                      <EntityAvatar name={p.name} size="sm" shape="square" />
+                      <EntityAvatar name={p.name} src={p.logo} size="sm" shape="square" />
                       <span className="flex-1 truncate">{p.name}</span>
                       <span className="text-xs text-muted-foreground">{p.sub}</span>
                     </Command.Item>

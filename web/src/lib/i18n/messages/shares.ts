@@ -6,7 +6,7 @@ export const shares = defineMessages({
     title: "Freigaben",
     notSetUpTitle: "Noch nicht eingerichtet",
     notSetUpDescription:
-      "Setup-Skript mit --no-token erneut ausführen und BASEROW_SHARES_TABLE_ID sowie BASEROW_SYSTEM_TABLE_ID in die .env eintragen.",
+      "Freigaben sind in dieser Installation nicht verfügbar.",
     summary: (active: number) => `${active} aktive Links · Inhalte sind Ende-zu-Ende-verschlüsselt, hier siehst du nur Metadaten.`,
     status: { revoked: "Widerrufen", active: "Aktiv", used: "Verbraucht", expired: "Abgelaufen", inactive: "Inaktiv" },
     done: "Erledigt",
@@ -31,7 +31,7 @@ export const shares = defineMessages({
     title: "Shares",
     notSetUpTitle: "Not set up yet",
     notSetUpDescription:
-      "Run the setup script again with --no-token and add BASEROW_SHARES_TABLE_ID and BASEROW_SYSTEM_TABLE_ID to your .env.",
+      "Share links are not available in this installation.",
     summary: (active: number) => `${active} active links · contents are end-to-end encrypted, you only see metadata here.`,
     status: { revoked: "Revoked", active: "Active", used: "Used up", expired: "Expired", inactive: "Inactive" },
     done: "Done",

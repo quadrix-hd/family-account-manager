@@ -1,4 +1,3 @@
-"use client";
 import { Search } from "lucide-react";
 import { Button } from "./ui/button";
 import { Kbd } from "./ui/misc";

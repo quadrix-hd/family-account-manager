@@ -1,4 +1,3 @@
-"use client";
 /** TOTP (RFC 6238) in the browser – accepts a Base32 secret or an otpauth:// URI */
 import { fromBase32 } from "./encoding";
 

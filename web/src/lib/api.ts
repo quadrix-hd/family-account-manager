@@ -72,7 +72,7 @@ export type AccountInput = Omit<Account, "id" | "secret" | "hasSecret" | "create
 export type PersonInput = Omit<Person, "id" | "avatarUrl">;
 export type ProviderInput = Omit<Provider, "id" | "logoUrl">;
 export type CategoryInput = Omit<Category, "id">;
-export type BulkPatch = Partial<Pick<Account, "personId" | "categoryId" | "accountStatus" | "passwordStatus" | "twoFactorStatus" | "archived">>;
+export type BulkPatch = Partial<Pick<Account, "providerId" | "personId" | "categoryId" | "accountStatus" | "passwordStatus" | "twoFactorStatus" | "archived">>;
 
 export const api = {
   config: () => get<AppConfig>("/api/config", { quiet401: true }),
@@ -118,7 +118,7 @@ export const api = {
   },
 
   importAccounts: (p: ImportPayload) => post<{ created: { key: string; id: number }[]; providers: number }>("/api/import", p),
-  importSecrets: (items: { id: number; secret: string }[]) => post<{ saved: number }>("/api/import/secrets", { items }),
+  importSecrets: (items: { id: number; secret: string; hasPassword?: boolean }[]) => post<{ saved: number }>("/api/import/secrets", { items }),
   exportUrl: (type: "accounts" | "persons" | "providers" | "categories") => `/api/export/${type}.csv`,
 
   // vault

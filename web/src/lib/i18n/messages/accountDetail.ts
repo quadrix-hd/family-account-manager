@@ -40,7 +40,7 @@ export const accountDetail = defineMessages({
     duplicate: "Duplizieren",
     deleteTitle: "Account löschen?",
     deleteDescription:
-      "Der Account wird in Baserow gelöscht (dort einige Tage im Papierkorb wiederherstellbar). Aktive Freigabe-Links dazu werden widerrufen. Tipp: Archivieren behält die Daten.",
+      "Der Account wird endgültig gelöscht (nur über ein Backup oder einen automatischen Snapshot wiederherstellbar). Aktive Freigabe-Links dazu werden widerrufen. Tipp: Archivieren behält die Daten.",
   },
   en: {
     fallbackTitle: "Account",
@@ -79,6 +79,6 @@ export const accountDetail = defineMessages({
     duplicate: "Duplicate",
     deleteTitle: "Delete account?",
     deleteDescription:
-      "The account will be deleted in Baserow (recoverable from its trash for a few days). Any active share links for it will be revoked. Tip: archiving keeps the data.",
+      "The account will be deleted permanently (recoverable only from a backup or an automatic snapshot). Any active share links for it will be revoked. Tip: archiving keeps the data.",
   },
 });

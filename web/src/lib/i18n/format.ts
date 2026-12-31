@@ -1,7 +1,7 @@
 import { INTL_LOCALE, type Locale } from "./config";
 
-/** Time zone for date output (the container usually runs in UTC). */
-export const APP_TIMEZONE = process.env.TZ || "Europe/Berlin";
+/** Dates are rendered in the browser, so the visitor's own time zone is used (undefined = browser default). */
+export const APP_TIMEZONE: string | undefined = undefined;
 
 export function currentHour(): number {
   return Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: APP_TIMEZONE }).format(new Date()));

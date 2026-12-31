@@ -1,7 +1,6 @@
 /**
- * Language-neutral keys of the select options (see schema/baserow-schema.json).
- * The app works with these keys only; the Baserow value (German or English) is mapped
- * in the repository layer, and the UI shows the label from the i18n dictionary.
+ * Language-neutral keys of the select options (same keys as the Go API, docs/dev/v2-design.md).
+ * The UI shows the label from the i18n dictionary (`optionLabel`).
  */
 export const PASSWORD_STATUS = ["known", "unknown", "reset", "manager", "vault"] as const;
 export const TWO_FACTOR_STATUS = ["active", "inactive", "unknown"] as const;

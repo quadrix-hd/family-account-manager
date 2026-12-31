@@ -1,4 +1,3 @@
-"use client";
 import { useEffect, useState } from "react";
 import { parseTotp, totpCode } from "@/lib/crypto/totp";
 import { CopyButton } from "@/components/copy-button";

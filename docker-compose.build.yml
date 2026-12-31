@@ -1,7 +1,10 @@
-# Optional: build the dashboard image locally instead of pulling it from ghcr.io
+# Build the image locally instead of pulling it from ghcr.io:
 #   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 services:
-  dashboard:
-    build: .
+  fam:
+    build:
+      context: .
+      args:
+        VERSION: local
     image: family-account-manager:local
     pull_policy: build

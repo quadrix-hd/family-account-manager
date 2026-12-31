@@ -1,0 +1,15 @@
+# Temporary override for the migration from v1 (Baserow) – see docs/07-migration-from-v1.md
+# Attaches the v2 container to the v1 Docker network "baserow-shared", so the setup wizard
+# can reach Baserow at http://baserow.
+#   docker compose -f docker-compose.yml -f docker-compose.migrate.yml up -d
+# After the migration, go back to the normal stack:
+#   docker compose up -d --remove-orphans
+services:
+  fam:
+    networks:
+      - default
+      - baserow-shared
+
+networks:
+  baserow-shared:
+    external: true

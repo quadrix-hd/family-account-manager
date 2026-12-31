@@ -1,4 +1,3 @@
-"use client";
 import { Lock, LockOpen, ShieldPlus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Tooltip } from "@/components/ui/misc";

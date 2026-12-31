@@ -1,38 +1,54 @@
 # syntax=docker/dockerfile:1
-# ---------- Family Account Manager – production image ----------
+# =====================================================================
+#  Family Account Manager v2 – production image
+#  node (SPA build) → go (static binary with the SPA embedded) → distroless
+# =====================================================================
 ARG NODE_VERSION=22-alpine
+ARG GO_VERSION=1.24-alpine
 
-FROM node:${NODE_VERSION} AS deps
-WORKDIR /app
-COPY package.json package-lock.json ./
+# ---------- 1. Web UI (platform independent, built once on the build host) ----------
+FROM --platform=$BUILDPLATFORM node:${NODE_VERSION} AS web
+WORKDIR /src/web
+COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
-
-FROM node:${NODE_VERSION} AS build
-WORKDIR /app
-ENV NEXT_TELEMETRY_DISABLED=1
-COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY web/ ./
 RUN npm run build
 
-FROM node:${NODE_VERSION} AS runner
-LABEL org.opencontainers.image.source="https://github.com/quadrix-hd/family-account-manager" \
-      org.opencontainers.image.title="Family Account Manager"
-WORKDIR /app
-ENV NODE_ENV=production \
-    NEXT_TELEMETRY_DISABLED=1 \
-    PORT=3000 \
-    HOSTNAME=0.0.0.0 \
+# ---------- 2. Go binary (cross-compiled, no QEMU needed) ----------
+FROM --platform=$BUILDPLATFORM golang:${GO_VERSION} AS build
+ARG TARGETOS
+ARG TARGETARCH
+ARG VERSION=dev
+WORKDIR /src
+# Standard library only – go.sum is optional
+COPY go.mod go.su[m] ./
+COPY cmd/ ./cmd/
+COPY internal/ ./internal/
+# The SPA is embedded with go:embed from internal/web/dist
+COPY --from=web /src/web/dist ./internal/web/dist
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+    go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/fam ./cmd/fam \
+ && mkdir -p /out/data
+
+# ---------- 3. Runtime: distroless static (CA certs + tzdata, no shell, uid 65532) ----------
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG VERSION=dev
+LABEL org.opencontainers.image.title="Family Account Manager" \
+      org.opencontainers.image.description="Self-hosted dashboard for family accounts with an end-to-end encrypted vault – one Go binary, encrypted at rest" \
+      org.opencontainers.image.source="https://github.com/quadrix-hd/family-account-manager" \
+      org.opencontainers.image.url="https://github.com/quadrix-hd/family-account-manager" \
+      org.opencontainers.image.documentation="https://github.com/quadrix-hd/family-account-manager#readme" \
+      org.opencontainers.image.version="${VERSION}"
+COPY --from=build /out/fam /fam
+# Empty data directory owned by the nonroot user. Used as-is for named volumes;
+# for bind mounts (./data) the host directory must be owned by 65532:65532 (install.sh does this).
+COPY --from=build --chown=65532:65532 /out/data /data
+ENV FAM_DATA_DIR=/data \
+    FAM_LISTEN=:3000 \
     TZ=Europe/Berlin
-RUN addgroup -S -g 1001 app && adduser -S -u 1001 -G app app
-# Standalone server (contains only the required node_modules)
-COPY --from=build --chown=app:app /app/.next/standalone ./
-COPY --from=build --chown=app:app /app/.next/static ./.next/static
-COPY --from=build --chown=app:app /app/public ./public
-# Setup/helper scripts + schema (run without npm dependencies)
-COPY --from=build --chown=app:app /app/scripts ./scripts
-COPY --from=build --chown=app:app /app/schema ./schema
-USER app
+USER nonroot:nonroot
+VOLUME ["/data"]
 EXPOSE 3000
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
-CMD ["node", "server.js"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 CMD ["/fam", "healthcheck"]
+ENTRYPOINT ["/fam"]
+CMD ["serve"]
