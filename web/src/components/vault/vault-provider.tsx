@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useData } from "@/lib/data";
-import { errorMessage } from "@/lib/errors";
+import { errorMessage, reauthMessage } from "@/lib/errors";
 import {
   createVault, decryptSecret, encryptSecret, rewrapPassword, rewrapRecovery, unlockVault,
   type AccountSecret, type VaultMeta,
@@ -42,9 +42,10 @@ type Ctx = {
   lock: () => void;
   setup: (password: string) => Promise<string>;
   unlock: (password: string) => Promise<void>;
-  recover: (recoveryKey: string, newPassword: string) => Promise<void>;
-  changePassword: (oldPassword: string, newPassword: string) => Promise<void>;
-  regenerateRecovery: (password: string) => Promise<string>;
+  /** `loginPassword` = the sign-in password; the server requires it for every change of the vault metadata. */
+  recover: (recoveryKey: string, newPassword: string, loginPassword: string) => Promise<void>;
+  changePassword: (oldPassword: string, newPassword: string, loginPassword: string) => Promise<void>;
+  regenerateRecovery: (password: string, loginPassword: string) => Promise<string>;
   encrypt: (accountId: number, secret: AccountSecret) => Promise<string>;
   decrypt: (accountId: number, envelope: string) => Promise<AccountSecret>;
   refresh: () => Promise<void>;
@@ -165,6 +166,9 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
   const apiError = (e: unknown): never => {
     throw new Error(errorMessage(t, e));
   };
+  const reauthError = (e: unknown): never => {
+    throw new Error(reauthMessage(t, e));
+  };
 
   const unlock = async (password: string) => {
     if (!meta) throw new Error(t.vault.noVault);
@@ -182,26 +186,26 @@ export function VaultProvider({ children }: { children: React.ReactNode }) {
     return recoveryKey;
   };
 
-  const recover = async (recoveryKey: string, newPassword: string) => {
+  const recover = async (recoveryKey: string, newPassword: string, loginPassword: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const m = await rewrapPassword(meta, { recovery: recoveryKey }, newPassword).catch(rethrow);
-    await api.updateVault(m).catch(apiError);
+    await api.updateVault(m, loginPassword, meta.updatedAt).catch(reauthError);
     setMeta(m);
     keyRef.current = await unlockVault(m, { password: newPassword });
     setStatus("unlocked");
   };
 
-  const changePassword = async (oldPassword: string, newPassword: string) => {
+  const changePassword = async (oldPassword: string, newPassword: string, loginPassword: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const m = await rewrapPassword(meta, { password: oldPassword }, newPassword).catch(rethrow);
-    await api.updateVault(m).catch(apiError);
+    await api.updateVault(m, loginPassword, meta.updatedAt).catch(reauthError);
     setMeta(m);
   };
 
-  const regenerateRecovery = async (password: string) => {
+  const regenerateRecovery = async (password: string, loginPassword: string) => {
     if (!meta) throw new Error(t.vault.noVault);
     const { meta: m, recoveryKey } = await rewrapRecovery(meta, password).catch(rethrow);
-    await api.updateVault(m).catch(apiError);
+    await api.updateVault(m, loginPassword, meta.updatedAt).catch(reauthError);
     setMeta(m);
     return recoveryKey;
   };

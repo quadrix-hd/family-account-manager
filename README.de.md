@@ -81,6 +81,10 @@ curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/m
     <td><img src="docs/screenshots/incomplete.png" alt="Unvollständige Accounts" /><p align="center"><sub>Fehlende Angaben auf einen Blick</sub></p></td>
     <td><img src="docs/screenshots/people.png" alt="Familienmitglieder" /><p align="center"><sub>Familienmitglieder</sub></p></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/setup.png" alt="Einrichtungs-Assistent" /><p align="center"><sub>Einrichtungs-Assistent nach der Ein-Befehl-Installation</sub></p></td>
+    <td><img src="docs/screenshots/settings-security.png" alt="Sicherheitseinstellungen" /><p align="center"><sub>Zwei-Faktor-Anmeldung und aktive Sitzungen</sub></p></td>
+  </tr>
 </table>
 
 <p align="center"><img src="docs/screenshots/mobile.png" alt="Mobile Ansicht" width="260" /></p>
@@ -122,7 +126,7 @@ Der Installer
 2. fragt nach Installationsverzeichnis (Standard `/opt/family-account-manager`), Bind-Adresse, Port, Reverse Proxy und Zeitzone,
 3. schreibt `docker-compose.yml` und eine `.env` mit frisch erzeugtem Schlüssel (`chmod 600`),
 4. legt `data/` für den Container-Benutzer (uid 65532) an, lädt das Image und startet es,
-5. gibt einen Einmal-Link wie `http://<server>:3000/setup?token=…` aus – öffnen und den **Setup-Assistenten** im Browser abschließen.
+5. gibt einen Einmal-Link wie `http://<server>:3000/setup#token=…` aus – öffnen und den **Setup-Assistenten** im Browser abschließen.
 
 > [!IMPORTANT]
 > Den `FAM_SECRET_KEY` aus der `.env` **getrennt** von den Daten sichern (z. B. im Passwortmanager). Ohne ihn lässt sich `./data` nicht entschlüsseln.
@@ -139,7 +143,7 @@ sudo curl -fsSL -o .env https://raw.githubusercontent.com/quadrix-hd/family-acco
 sudo sed -i "s|^FAM_SECRET_KEY=.*|FAM_SECRET_KEY=$(openssl rand -base64 32)|" .env && sudo chmod 600 .env
 sudo mkdir -p data && sudo chown 65532:65532 data && sudo chmod 700 data
 sudo docker compose up -d
-sudo cat data/setup-token        # → http://127.0.0.1:3000/setup?token=<token> öffnen
+sudo cat data/setup-token        # → http://127.0.0.1:3000/setup#token=<token> öffnen
 ```
 
 ### Reverse Proxy

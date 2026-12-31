@@ -11,7 +11,7 @@ v2 ersetzt Baserow durch einen eigenen verschlüsselten Speicher. Die Migration 
 
 ## 1. v1 vorbereiten
 
-1. v1 auf die letzte Version **1.3.1** aktualisieren (siehe [v1-Update-Anleitung](https://github.com/quadrix-hd/family-account-manager/blob/v1/docs/de/06-update.md)).
+1. v1 auf die letzte Version **1.3.2** aktualisieren (sie fixiert das v1-Image auf `:1.3`) (siehe [v1-Update-Anleitung](https://github.com/quadrix-hd/family-account-manager/blob/v1/docs/de/06-update.md)).
 2. **v1-Image festlegen**, denn `:latest` zeigt jetzt auf v2. In der v1-`.env`:
 
    ```env

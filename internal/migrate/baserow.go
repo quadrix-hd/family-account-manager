@@ -64,6 +64,17 @@ const (
 	maxPageBytes    = 64 << 20 // one rows page
 	defaultTimeout  = 30 * time.Second
 	maxSecretLength = 40000
+	// maxTotalBytes bounds the JSON read from Baserow over the whole migration (all tables and
+	// pages), so a malicious or broken server cannot exhaust memory with many large pages.
+	maxTotalBytes = 256 << 20
+	// maxMediaBytes bounds the total size of downloaded avatars/logos; further images are skipped.
+	// (A store with more media could not be exported as a backup anyway, see backup.MaxSize.)
+	maxMediaBytes = 150 << 20
+	// maxFieldRunes truncates text values (the largest limit the API accepts for any text field).
+	maxFieldRunes = 10000
+	// maxSafeID is the largest row ID that survives a round trip through JavaScript numbers; the
+	// client binds vault ciphertexts to "account:<id>", so larger IDs would break decryption.
+	maxSafeID = 1<<53 - 1
 )
 
 // FromBaserow reads all rows (paged) and maps them. Option values (German or English) become the
@@ -165,7 +176,7 @@ func FromBaserow(ctx context.Context, o Options) (*Result, error) {
 			CreatedAt:          f.time("createdAt", now),
 			UpdatedAt:          f.time("updatedAt", now),
 		}
-		if s := strings.TrimSpace(f.str("secret")); validEnvelope(s) {
+		if s := strings.TrimSpace(f.fullStr("secret")); validEnvelope(s) {
 			a.Secret = s
 		}
 		res.Accounts = append(res.Accounts, a)
@@ -182,7 +193,7 @@ func FromBaserow(ctx context.Context, o Options) (*Result, error) {
 			if f.str("key") != "vault" {
 				continue
 			}
-			v := strings.TrimSpace(f.str("value"))
+			v := strings.TrimSpace(f.fullStr("value"))
 			if v == "" {
 				break
 			}
@@ -200,9 +211,11 @@ func FromBaserow(ctx context.Context, o Options) (*Result, error) {
 // --- HTTP client ---
 
 type client struct {
-	base  *url.URL
-	token string
-	http  *http.Client
+	base       *url.URL
+	token      string
+	http       *http.Client
+	readBytes  int64 // JSON bytes read so far (maxTotalBytes)
+	mediaBytes int64 // image bytes kept so far (maxMediaBytes)
 }
 
 func newClient(o Options) (*client, error) {
@@ -248,9 +261,12 @@ func (c *client) listRows(ctx context.Context, table int64) ([]row, error) {
 		if err := c.getJSON(ctx, u.String(), &p); err != nil {
 			return nil, err
 		}
+		if len(p.Results) > pageSize {
+			return nil, fmt.Errorf("%w: page with %d rows (requested %d)", ErrResponse, len(p.Results), pageSize)
+		}
 		for _, m := range p.Results {
 			var id int64
-			if err := json.Unmarshal(m["id"], &id); err != nil || id <= 0 {
+			if err := json.Unmarshal(m["id"], &id); err != nil || id <= 0 || id > maxSafeID {
 				return nil, fmt.Errorf("%w: row without valid id", ErrResponse)
 			}
 			if seen[id] {
@@ -291,13 +307,15 @@ func (c *client) getJSON(ctx context.Context, u string, dst any) error {
 	case resp.StatusCode != http.StatusOK:
 		return fmt.Errorf("%w: HTTP %d", ErrResponse, resp.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPageBytes+1))
+	limit := min(int64(maxPageBytes), maxTotalBytes-c.readBytes)
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrUnreachable, err)
 	}
-	if len(body) > maxPageBytes {
+	if int64(len(body)) > limit {
 		return fmt.Errorf("%w: response too large", ErrResponse)
 	}
+	c.readBytes += int64(len(body))
 	if err := json.Unmarshal(body, dst); err != nil {
 		return fmt.Errorf("%w: invalid JSON", ErrResponse)
 	}
@@ -337,10 +355,11 @@ func (c *client) importImage(ctx context.Context, raw json.RawMessage, res *Resu
 		return ""
 	}
 	mime, ok := store.SniffImage(data)
-	if !ok {
+	if !ok || c.mediaBytes+int64(len(data)) > maxMediaBytes {
 		res.SkippedMedia++
 		return ""
 	}
+	c.mediaBytes += int64(len(data))
 	id := crypt.RandomHex(16)
 	res.Media[id] = data
 	res.MediaMeta = append(res.MediaMeta, store.Media{ID: id, Mime: mime, Size: len(data), CreatedAt: now})
@@ -350,10 +369,14 @@ func (c *client) importImage(ctx context.Context, raw json.RawMessage, res *Resu
 // downloadImage tries, in order: the file's url (resolved against the base URL if relative), the
 // same path on the configured base URL (Baserow's PUBLIC_BACKEND_URL is often a host name that is
 // not reachable from here), and {base}/media/user_files/{name}. The token is never sent.
+// Only the configured Baserow host is ever contacted: the URLs come from row data, so following
+// them to other hosts would let whoever can edit Baserow rows make this server issue requests to
+// arbitrary (internal) addresses (SSRF).
 func (c *client) downloadImage(ctx context.Context, f fileRef) ([]byte, bool) {
 	var candidates []string
 	add := func(u *url.URL) {
-		if u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		if u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" ||
+			!strings.EqualFold(u.Host, c.base.Host) || u.User != nil {
 			return
 		}
 		s := u.String()
@@ -516,8 +539,12 @@ func (f fields) raw(key string) json.RawMessage {
 	return nil
 }
 
-// str returns text fields; numbers are formatted, null/missing/other types become "".
-func (f fields) str(key string) string {
+// str returns text fields truncated to maxFieldRunes; numbers are formatted, null/missing/other
+// types become "".
+func (f fields) str(key string) string { return truncate(f.fullStr(key), maxFieldRunes) }
+
+// fullStr is str without truncation (vault envelopes and metadata, validated by their own rules).
+func (f fields) fullStr(key string) string {
 	v := bytes.TrimSpace(f.raw(key))
 	if len(v) == 0 || string(v) == "null" {
 		return ""
@@ -531,6 +558,21 @@ func (f fields) str(key string) string {
 		return n.String()
 	}
 	return ""
+}
+
+// truncate shortens s to at most max runes.
+func truncate(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == max {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }
 
 func (f fields) bool(key string) bool {

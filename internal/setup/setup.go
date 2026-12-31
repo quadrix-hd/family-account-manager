@@ -113,7 +113,8 @@ func isToken(s string) bool {
 	return true
 }
 
-// SetupURL builds "http://<host>:<port>/setup?token=…" from the listen address.
+// SetupURL builds "http://<host>:<port>/setup#token=…" from the listen address. The token travels in
+// the URL fragment, which browsers never send to the server, so it cannot end up in proxy access logs.
 func SetupURL(listen, token string) string {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
@@ -122,7 +123,7 @@ func SetupURL(listen, token string) string {
 	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "localhost"
 	}
-	return "http://" + net.JoinHostPort(host, port) + "/setup?token=" + token
+	return "http://" + net.JoinHostPort(host, port) + "/setup#token=" + token
 }
 
 // Check compares tok with the setup token in constant time. Always false when no token is active.

@@ -74,17 +74,31 @@ func TOTPCodeAt(secret string, t time.Time) string {
 	return totpCode(key, t.Unix()/totpPeriod)
 }
 
-// NewRecoveryCodes returns n human-friendly single-use codes (xxxxx-xxxxx) and their SHA-256 hashes.
+// ValidTOTPSecret reports whether secret is base32 that decodes to at least 80 bits (RFC 4226
+// minimum 128 bits recommended; our own secrets have 160).
+func ValidTOTPSecret(secret string) bool {
+	key, err := b32.DecodeString(strings.ToUpper(strings.TrimRight(secret, "=")))
+	return err == nil && len(key) >= 10
+}
+
+const recoveryAlphabet = "abcdefghjkmnpqrstuvwxyz23456789" // no ambiguous chars
+
+// NewRecoveryCodes returns n human-friendly single-use codes (xxxxx-xxxxx, ~49 bits each) and
+// their SHA-256 hashes. Characters are drawn uniformly (rejection sampling, no modulo bias).
 func NewRecoveryCodes(n int) (codes []string, hashes []string) {
-	const alphabet = "abcdefghjkmnpqrstuvwxyz23456789" // no ambiguous chars
+	const limit = 256 - 256%len(recoveryAlphabet)
 	for range n {
-		b := RandomBytes(10)
 		var sb strings.Builder
-		for j, c := range b {
+		for j := 0; j < 10; {
+			c := RandomBytes(1)[0]
+			if int(c) >= limit {
+				continue
+			}
 			if j == 5 {
 				sb.WriteByte('-')
 			}
-			sb.WriteByte(alphabet[int(c)%len(alphabet)])
+			sb.WriteByte(recoveryAlphabet[int(c)%len(recoveryAlphabet)])
+			j++
 		}
 		c := sb.String()
 		codes = append(codes, c)

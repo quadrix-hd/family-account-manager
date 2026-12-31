@@ -34,7 +34,7 @@ sh install.sh
 | Files | Downloads `docker-compose.yml`, writes `.env` with a new `FAM_SECRET_KEY` (mode `600`) |
 | Data directory | Creates `data/` owned by uid/gid `65532` (the container user) with mode `700` |
 | Start | `docker compose pull && docker compose up -d`, waits for `/api/health` |
-| Result | Prints the setup link `http://<server>:<port>/setup?token=…` and reminds you to back up the key |
+| Result | Prints the setup link `http://<server>:<port>/setup#token=…` and reminds you to back up the key |
 
 **Bind address:** `127.0.0.1` means only programs on the same server (your reverse proxy) can reach the app – the safest choice.
 `0.0.0.0` makes it reachable from your whole network; then a firewall should allow only your reverse proxy
@@ -43,7 +43,7 @@ sh install.sh
 **SSH tunnel:** if the app is bound to `127.0.0.1` and your reverse proxy is not set up yet, open the setup through a tunnel:
 
 ```bash
-ssh -L 3000:127.0.0.1:3000 user@your-server     # then open http://127.0.0.1:3000/setup?token=… locally
+ssh -L 3000:127.0.0.1:3000 user@your-server     # then open http://127.0.0.1:3000/setup#token=… locally
 ```
 
 ### Running it again
@@ -94,7 +94,7 @@ sudo docker compose up -d
 sudo docker compose logs fam | grep -i setup      # or: sudo cat data/setup-token
 ```
 
-Open `http://127.0.0.1:3000/setup?token=<token>`.
+Open `http://127.0.0.1:3000/setup#token=<token>`.
 
 > [!NOTE]
 > **Permission denied on `/data`?** The data directory is not owned by uid 65532. Fix it with

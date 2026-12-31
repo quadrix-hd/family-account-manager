@@ -25,6 +25,14 @@ export const common = defineMessages({
     retry: "Erneut versuchen",
     yes: "Ja",
     no: "Nein",
+    reauth: {
+      password: "Anmelde-Passwort",
+      passwordHint: "Dein Passwort für die Anmeldung – bestätigt, dass wirklich du das bist.",
+      code: "2FA-Code oder Wiederherstellungscode",
+      wrongPassword: "Das Anmelde-Passwort ist falsch.",
+      wrongCode: "Der 2FA-Code ist falsch oder abgelaufen.",
+      vaultConflict: "Der Tresor wurde inzwischen an anderer Stelle geändert. Bitte Seite neu laden und erneut versuchen.",
+    },
   },
   en: {
     language: "Language",
@@ -49,5 +57,13 @@ export const common = defineMessages({
     retry: "Try again",
     yes: "Yes",
     no: "No",
+    reauth: {
+      password: "Sign-in password",
+      passwordHint: "Your password for signing in – confirms it's really you.",
+      code: "2FA code or recovery code",
+      wrongPassword: "The sign-in password is wrong.",
+      wrongCode: "The 2FA code is wrong or expired.",
+      vaultConflict: "The vault was changed elsewhere in the meantime. Please reload the page and try again.",
+    },
   },
 });

@@ -28,13 +28,21 @@ encrypted in a single store file. Baserow is no longer needed. v1 (Next.js + Bas
 - Share link tokens stored only as hashes.
 - Strict input validation (unknown JSON fields rejected, body size limits), content sniffing for uploads.
 - Container: distroless, non-root, `cap_drop: ALL`, `no-new-privileges`, read-only, port bound to `127.0.0.1`.
+- Re-authentication with the sign-in password for sensitive actions (backup export/restore, changing the vault keys); restoring users additionally needs a 2FA code. A stolen session cookie alone can't take over the account.
+- Vault metadata updates use compare-and-swap, so a stale browser tab can't overwrite newer vault keys.
+- IPv6 clients are rate-limited per /64; lockouts survive key floods; password re-checks count toward the per-username lockout.
+- Expired, used-up and revoked share ciphertexts are deleted every 15 minutes; outdated password hashes are upgraded on login.
+- Backup restore validates the whole document (IDs, users, hashes, media) and keeps the current audit log and share state.
+- Migration from v1 is bounded (page/row/byte/image limits), fetches images only from the Baserow host and refuses link-local/metadata addresses.
+- The setup token travels in the URL fragment (`/setup#token=…`), so it never shows up in proxy logs.
+- Reviewed by three independent security reviews before release (HTTP/auth, crypto/storage, frontend/container/supply chain).
 - CI: `go vet`, `go test -race`, `staticcheck`, `govulncheck`, `npm audit`, `shellcheck`, container smoke test.
 
 **Breaking changes**
 - **Baserow is no longer used.** Data is migrated once into the new store ([migration guide](docs/07-migration-from-v1.md)).
 - **New configuration:** all v1 variables (`BASEROW_*`, `ADMIN_*`, `SESSION_SECRET`, `PUBLIC_URL`, `APP_*`, `DASHBOARD_*`, …) are gone. v2 uses `FAM_SECRET_KEY`, `FAM_BIND`, `FAM_PORT`, `FAM_TRUST_PROXY_HOPS`, `FAM_COOKIE_SECURE`, `FAM_SESSION_*`, `FAM_LOG_LEVEL`, `FAM_IMAGE`, `TZ` ([configuration](docs/02-configuration.md)).
 - **New installation:** Compose service `fam` (project `fam`), data in `./data` (owned by uid 65532), new `docker-compose.yml`. Install v2 next to v1, not over it.
-- **`:latest` now points to v2.** v1 installations must pin `DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3` before pulling again.
+- **`:latest` now points to v2.** v1 installations should update to 1.3.2 first (its compose file pins `:1.3`), or set `DASHBOARD_IMAGE=ghcr.io/quadrix-hd/family-account-manager:1.3`.
 - Public paths for SSO bypass changed: `/s/*`, `/api/public/*`, `/assets/*`, `/favicon.svg`, `/theme-init.js`, `/api/config` ([reverse proxy](docs/04-reverse-proxy.md)).
 - Active share links are not migrated – create new ones.
 - The version is now read from the `VERSION` file.
@@ -43,7 +51,13 @@ encrypted in a single store file. Baserow is no longer needed. v1 (Next.js + Bas
 - New guides for v2 in English and German: installation, configuration, backup & restore, reverse proxy, architecture & security, updating, migration from v1.
 - The v1 guides (Baserow setup, Baserow backup scripts, network setup) were removed from `main`; they remain available in the `v1` branch.
 
-**Migration path:** update v1 to 1.3.1 → pin the v1 image → install v2 next to it → choose "Migrate from v1" in the setup wizard → check, switch the reverse proxy → shut down v1 and Baserow.
+**Migration path:** update v1 to 1.3.2 (pins the v1 image to `:1.3`) → install v2 next to it → choose "Migrate from v1" in the setup wizard → check, switch the reverse proxy → shut down v1 and Baserow.
+
+## 1.3.2
+
+**Changed**
+- The v1 Docker image is pinned to the 1.3 line (`:1.3`) and v1 releases no longer publish `:latest`, so `docker compose pull`
+  on a v1 installation never jumps to v2 by accident.
 
 ## 1.3.1
 

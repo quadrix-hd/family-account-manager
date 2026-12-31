@@ -14,7 +14,7 @@ on:
 
 permissions:
   contents: read
-  packages: write
+  packages: write # push to ghcr.io (GITHUB_TOKEN, this repository only)
 
 concurrency:
   group: release-${{ github.ref }}
@@ -22,9 +22,13 @@ concurrency:
 
 jobs:
   image:
+    # Publish only from main or a version tag (workflow_dispatch can be started on any branch)
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Read version
         id: version

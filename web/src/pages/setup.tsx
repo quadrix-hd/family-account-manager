@@ -107,8 +107,11 @@ export default function SetupPage() {
   const [needed] = useState(() => !!config?.setupRequired);
 
   const [step, setStep] = useState<Step>(0);
-  const [tokenFromUrl] = useState(() => !!sp.get("token"));
-  const [token, setToken] = useState(() => sp.get("token")?.trim() ?? "");
+  // Token from the link printed by install.sh / the server log: preferably in the fragment
+  // (#token=…, never sent to the server or a proxy log), `?token=` is still accepted.
+  const [urlToken] = useState(() => (new URLSearchParams(window.location.hash.slice(1)).get("token") ?? sp.get("token") ?? "").trim());
+  const tokenFromUrl = urlToken !== "";
+  const [token, setToken] = useState(urlToken);
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -125,6 +128,7 @@ export default function SetupPage() {
 
   // Remove the token from the address bar (history, screenshots) once it has been read.
   useEffect(() => {
+    if (window.location.hash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
     if (sp.has("token")) {
       sp.delete("token");
       setSp(sp, { replace: true });

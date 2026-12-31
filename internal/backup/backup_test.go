@@ -23,9 +23,12 @@ func pngBytes(t *testing.T) []byte {
 	return buf.Bytes()
 }
 
+// testHash is a well-formed hash (format check only; never verified in these tests).
+const testHash = "pbkdf2-sha256$600000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+
 func sampleDoc() *store.Document {
 	d := store.NewDocument()
-	d.Users = []store.User{{ID: 1, Username: "admin", PasswordHash: "h"}}
+	d.Users = []store.User{{ID: 1, Username: "admin", PasswordHash: testHash}}
 	d.Sessions = []store.Session{{ID: "s", TokenHash: "secret-token-hash", UserID: 1}}
 	d.Accounts = []store.Account{{ID: 17, Name: "Bank", Secret: "v1.abc.def"}}
 	d.Vault = &store.VaultMeta{V: 1, WrapPw: "v1.x.y"}
@@ -127,5 +130,32 @@ func TestNewerSchemaRejected(t *testing.T) {
 	sealed, _ := crypt.Seal(key, plain, header)
 	if _, _, err := Import(append(header, sealed...), pass); !errors.Is(err, ErrInvalid) || !errors.Is(err, store.ErrNewerSchema) {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A crafted backup must not plant documents that break server invariants.
+func TestMaliciousDocumentRejected(t *testing.T) {
+	for name, mod := range map[string]func(d *store.Document){
+		"duplicate account id": func(d *store.Document) { d.Accounts = append(d.Accounts, store.Account{ID: 17}) },
+		"negative id":          func(d *store.Document) { d.Persons = []store.Person{{ID: -1}} },
+		"unsafe id":            func(d *store.Document) { d.Accounts[0].ID = 1 << 62 },
+		"weak hash": func(d *store.Document) {
+			d.Users[0].PasswordHash = "pbkdf2-sha256$1000$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+		},
+		"duplicate username": func(d *store.Document) {
+			d.Users = append(d.Users, store.User{ID: 2, Username: "ADMIN", PasswordHash: testHash})
+		},
+		"totp without secret": func(d *store.Document) { d.Users[0].TOTP.Enabled = true },
+		"bad media id":        func(d *store.Document) { d.Media = []store.Media{{ID: "../../store.fam"}} },
+	} {
+		d := sampleDoc()
+		mod(d)
+		data, err := Export(d, nil, "correct horse battery")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := Import(data, "correct horse battery"); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: accepted (%v)", name, err)
+		}
 	}
 }

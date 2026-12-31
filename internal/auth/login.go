@@ -59,7 +59,8 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			userID, hash, totpOn, username2 = u.ID, u.PasswordHash, u.TOTP.Enabled, u.Username
 		}
 	})
-	ok := s.VerifyPassword(ctx, password, hash) && hash != ""
+	ok, needsRehash := s.verifyPassword(ctx, password, hash)
+	ok = ok && hash != ""
 	if !ok {
 		var uid *int64
 		if userID != 0 {
@@ -72,7 +73,25 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		}
 		return nil, ErrInvalidCredentials
 	}
+	// Upgrade a hash with outdated parameters while the plaintext is at hand (only if it was not
+	// changed concurrently). Failures are not fatal for the login.
+	newHash := ""
+	if needsRehash {
+		if h, err := s.HashPassword(ctx, password); err == nil {
+			newHash = h
+		}
+	}
+	rehashIn := func(d *store.Document) {
+		if u := d.UserByID(userID); newHash != "" && u != nil && u.PasswordHash == hash {
+			u.PasswordHash = newHash
+		}
+	}
 	if totpOn {
+		if newHash != "" {
+			if err := s.st.Update(func(d *store.Document) error { rehashIn(d); return nil }); err != nil {
+				s.log.Warn("password rehash failed", "err", err)
+			}
+		}
 		// The counters are NOT reset here: only a complete login (incl. TOTP) resets them, otherwise
 		// someone who knows the password could brute-force the second factor.
 		c := crypt.RandomToken(32)
@@ -100,6 +119,7 @@ func (s *Service) Login(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		if u == nil || u.Username != username2 {
 			return ErrInvalidCredentials
 		}
+		rehashIn(d)
 		token = s.NewSession(d, userID, r)
 		info = userInfo(u)
 		recordIn(d, audit.LoginSuccess, &userID, ip, "password")
@@ -234,10 +254,12 @@ func ValidateNewPassword(pw, field string) *Error {
 	return nil
 }
 
-// checkPassword verifies the current password of the identity's user, rate limited per IP.
+// checkPassword verifies the current password of the identity's user. It is rate limited per IP and
+// per username like the login, so a stolen session cannot be used to guess the password (or, in
+// TOTPDisable, the second factor) from many addresses.
 func (s *Service) checkPassword(ctx context.Context, r *http.Request, id *Identity, pw string, wrong *Error) error {
 	ip := s.ClientIP(r)
-	a, err := s.BeginAttempt(ctx, ip, "")
+	a, err := s.BeginAttempt(ctx, ip, UserKey(id.User.Username))
 	if err != nil {
 		return err
 	}
@@ -356,7 +378,7 @@ func (s *Service) TOTPDisable(ctx context.Context, r *http.Request, id *Identity
 		return err
 	}
 	ip := s.ClientIP(r)
-	a, err := s.BeginAttempt(ctx, ip, "")
+	a, err := s.BeginAttempt(ctx, ip, UserKey(id.User.Username))
 	if err != nil {
 		return err
 	}
@@ -422,4 +444,54 @@ func DisableTOTP(st *store.Store, username string) error {
 		recordIn(d, audit.TOTPDisabled, &u.ID, "cli", "disable-totp")
 		return nil
 	})
+}
+
+// Reauthenticate confirms a sensitive operation (backup export/restore) with the current password of
+// the identity's user and, when withSecondFactor is set and the user has TOTP enabled, a current TOTP
+// or recovery code. A stolen session cookie alone is thereby not enough to export the password hashes
+// and TOTP secrets or to replace the users. Errors are validation errors on the fields "password" and
+// "code" (never 401, which would sign the client out).
+func (s *Service) Reauthenticate(ctx context.Context, r *http.Request, id *Identity, password, code string, withSecondFactor bool) error {
+	if err := s.checkPassword(ctx, r, id, password, ErrWrongPassword); err != nil {
+		return err
+	}
+	if !withSecondFactor {
+		return nil
+	}
+	totpOn := false
+	s.st.Read(func(d *store.Document) {
+		if u := d.UserByID(id.User.ID); u != nil {
+			totpOn = u.TOTP.Enabled
+		}
+	})
+	if !totpOn {
+		return nil
+	}
+	if strings.TrimSpace(code) == "" {
+		return &Error{Status: http.StatusBadRequest, Code: "validation", Field: "code", FieldCode: "required"}
+	}
+	a, err := s.BeginAttempt(ctx, s.ClientIP(r), UserKey(id.User.Username))
+	if err != nil {
+		return err
+	}
+	defer a.End()
+	now := s.now()
+	err = s.st.Update(func(d *store.Document) error {
+		u := d.UserByID(id.User.ID)
+		if u == nil {
+			return ErrUnauthorized
+		}
+		if !u.TOTP.Enabled {
+			return nil
+		}
+		if _, ok := verifySecondFactor(u, code, now); !ok {
+			return &Error{Status: http.StatusBadRequest, Code: "validation", Field: "code", FieldCode: "invalid"}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	a.Succeed()
+	return nil
 }

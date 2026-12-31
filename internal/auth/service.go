@@ -83,7 +83,7 @@ func New(st *store.Store, opt Options) *Service {
 		sem:        NewSemaphore(hashSlots),
 		pen:        NewPenalty(failWindow),
 		ipL:        NewLimiter(maxFailsPerIP, failWindow),
-		usrL:       NewLimiter(maxFailsByUser, failWindow),
+		usrL:       NewLockoutLimiter(maxFailsByUser, failWindow),
 		infl:       NewInflight(),
 		challenges: make(map[string]challenge),
 		touched:    make(map[string]time.Time),
@@ -108,8 +108,14 @@ func (s *Service) HashPassword(ctx context.Context, pw string) (string, error) {
 // VerifyPassword verifies pw against hash with bounded concurrency. An empty hash (unknown user)
 // burns the same CPU time and returns false, so timing does not reveal whether a user exists.
 func (s *Service) VerifyPassword(ctx context.Context, pw, hash string) bool {
+	ok, _ := s.verifyPassword(ctx, pw, hash)
+	return ok
+}
+
+// verifyPassword is VerifyPassword that also reports whether the hash uses outdated parameters.
+func (s *Service) verifyPassword(ctx context.Context, pw, hash string) (bool, bool) {
 	if err := s.sem.Acquire(ctx); err != nil {
-		return false
+		return false, false
 	}
 	defer s.sem.Release()
 	if len(pw) > MaxPasswordLength {
@@ -117,14 +123,14 @@ func (s *Service) VerifyPassword(ctx context.Context, pw, hash string) bool {
 	}
 	if hash == "" {
 		crypt.DummyVerify(pw)
-		return false
+		return false, false
 	}
-	ok, _, err := crypt.VerifyPassword(pw, hash)
+	ok, rehash, err := crypt.VerifyPassword(pw, hash)
 	if err != nil {
 		crypt.DummyVerify(pw)
-		return false
+		return false, false
 	}
-	return ok
+	return ok, ok && rehash
 }
 
 // RunHashed runs fn while holding a hashing slot (for other CPU heavy KDF work, e.g. backups).
@@ -158,6 +164,7 @@ func UserKey(username string) string {
 // bypass the limit) and applies the global progressive delay. Call End when done and Succeed on
 // success.
 func (s *Service) BeginAttempt(ctx context.Context, ip, userKey string) (*Attempt, error) {
+	ip = LimitKey(ip)
 	if ok, wait := s.ipL.Check(ip); !ok {
 		return nil, rateLimited(wait)
 	}

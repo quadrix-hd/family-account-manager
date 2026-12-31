@@ -25,7 +25,7 @@
 | Decision | Rationale |
 |---|---|
 | **One binary, no external database** | Family data is small (hundreds to a few thousand records). A single in-memory document with atomic file writes is fast, simple to operate and to back up, and removes Baserow, PostgreSQL and Redis as attack surface |
-| **Standard library only** | No third-party Go dependencies → no supply-chain risk on the server side, trivial audits with `govulncheck` |
+| **Standard library only** | No third-party Go dependencies → a minimal server-side supply chain, trivial audits with `govulncheck`. The web UI (where the vault crypto runs) does use npm packages: they are locked in `package-lock.json`, installed without install scripts and checked with `npm audit` in CI |
 | **Embedded SPA** | The UI is built with Vite and embedded with `go:embed` – one artifact, no Node.js at runtime |
 | **Distroless image** | No shell, no package manager; runs as uid 65532 with a read-only root file system |
 | **Errors as codes** | The API returns only error codes; the UI translates them (English/German) |
@@ -111,20 +111,34 @@ backups (export/restore), imports and migration, bulk deletion, settings changes
 | Images (avatars, logos) | ✓ | ✗ | ✓ |
 | Login password hashes, TOTP secrets | ✓ | ✗ | ✓ |
 | Vault contents (passwords, 2FA secrets, secret notes) | ✗ | ✗ | ✗ (only offline guessing against Argon2id) |
-| Share link contents | ✗ | ✗ | ✗ |
+| Share link contents | ✗ | ✗ | ✗ (✓ for anyone who also has the link, until the ciphertext is deleted) |
 | Vault master password, recovery key | ✗ | ✗ | ✗ |
+
+Notes on this table:
+
+- **"`data/` only" assumes `FAM_SECRET_KEY` is set in the environment.** Without it the server generates
+  `data/secret.key`; then a copy of `data/` *is* "`data/` + key" (the UI shows a warning in that case).
+- **Snapshots keep history.** `data/snapshots/` holds up to 48 encrypted copies of earlier states, so
+  deleted or changed records (and consumed share ciphertexts) remain readable there for anyone with
+  `data/` + key until the snapshot is rotated out. Media files are not snapshotted.
+- **Sizes leak.** Vault envelopes and share ciphertexts are not padded; the server (and anyone with
+  `data/` + key) can see their approximate length, e.g. roughly how long a stored note is.
+- **A compromised running server** (code execution in the process) additionally sees login passwords
+  and TOTP codes as they are submitted, can mint sessions, and can serve modified JavaScript that
+  captures the vault master password at the next unlock – see the threat model below.
 
 ## Threat model
 
 | Attacker | Outcome |
 |---|---|
-| Steals a backup of `data/` or the disk | Sees only ciphertext – nothing without `FAM_SECRET_KEY` |
+| Steals a backup of `data/` or the disk | Sees only ciphertext – nothing without `FAM_SECRET_KEY` (unless the generated `data/secret.key` is in it) |
 | Has `data/` **and** the key | Reads metadata; vault contents remain protected by the master password (strong password = practically hopeless) |
 | Has your login password but not 2FA | Blocked when TOTP is enabled |
 | Has your login (and 2FA) but not the master password | Sees metadata, but no passwords |
 | Guesses passwords online | Rate limits, lockout and progressive delay; audit log shows the attempts |
 | Gets hold of a share link | Can open it until it expires or is used up – keep expiry short, use one-time links, send the passphrase separately |
 | Controls the server **persistently** (root on the Docker host) | Could serve manipulated JavaScript and capture the master password at the next unlock. Every web app with E2E encryption has this risk. Keep the host updated and isolated |
+| Compromises a build dependency (npm package, base image) or the published image | Same as above: manipulated code in the image. Pin a version (`FAM_IMAGE`) and update deliberately; dependencies are locked and audited in CI |
 | Malware / keylogger on your device | Can read everything – no encryption helps |
 
 The code has not been externally audited. It uses only standard primitives (Go `crypto/*`, Web Crypto AES-GCM/HKDF, Argon2id) and no home-grown cryptography.

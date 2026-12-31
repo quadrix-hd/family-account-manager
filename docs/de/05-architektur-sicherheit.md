@@ -25,7 +25,7 @@
 | Entscheidung | Begründung |
 |---|---|
 | **Ein Binary, keine externe Datenbank** | Familiendaten sind klein (Hunderte bis wenige Tausend Datensätze). Ein Dokument im Speicher mit atomaren Dateischreibvorgängen ist schnell, einfach zu betreiben und zu sichern und entfernt Baserow, PostgreSQL und Redis als Angriffsfläche |
-| **Nur Standardbibliothek** | Keine Go-Abhängigkeiten von Dritten → kein Supply-Chain-Risiko auf der Serverseite, einfache Prüfung mit `govulncheck` |
+| **Nur Standardbibliothek** | Keine Go-Abhängigkeiten von Dritten → minimale Lieferkette auf der Serverseite, einfache Prüfung mit `govulncheck`. Die Weboberfläche (in der die Tresor-Kryptografie läuft) nutzt npm-Pakete: Sie sind in `package-lock.json` fixiert, werden ohne Install-Skripte installiert und in der CI mit `npm audit` geprüft |
 | **Eingebettete SPA** | Die Oberfläche wird mit Vite gebaut und per `go:embed` eingebettet – ein Artefakt, kein Node.js zur Laufzeit |
 | **Distroless-Image** | Keine Shell, kein Paketmanager; läuft als uid 65532 mit schreibgeschütztem Root-Dateisystem |
 | **Fehler als Codes** | Die API liefert nur Fehlercodes; die Oberfläche übersetzt sie (Deutsch/Englisch) |
@@ -125,6 +125,7 @@ Backups (Export/Wiederherstellung), Importe und Migration, Massenlöschung, Eins
 | Rät Passwörter online | Rate-Limits, Sperre und steigende Verzögerung; das Audit-Log zeigt die Versuche |
 | Erbeutet einen Freigabe-Link | Kann ihn öffnen, bis er abläuft oder verbraucht ist – kurze Laufzeit, Einmal-Links, Passphrase getrennt schicken |
 | Kontrolliert den Server **dauerhaft** (root auf dem Docker-Host) | Könnte manipuliertes JavaScript ausliefern und beim nächsten Entsperren das Master-Passwort abgreifen. Jede Web-App mit E2E-Verschlüsselung hat dieses Risiko. Host aktuell halten und isolieren |
+| Kompromittiert eine Build-Abhängigkeit (npm-Paket, Basis-Image) oder das veröffentlichte Image | Wie oben: manipulierter Code im Image. Version festlegen (`FAM_IMAGE`) und bewusst aktualisieren; Abhängigkeiten sind fixiert und werden in der CI geprüft |
 | Malware / Keylogger auf deinem Gerät | Kann alles lesen – keine Verschlüsselung hilft |
 
 Der Code wurde nicht extern auditiert. Er nutzt nur Standardprimitive (Go `crypto/*`, Web Crypto AES-GCM/HKDF, Argon2id) und keine selbst gebaute Kryptografie.

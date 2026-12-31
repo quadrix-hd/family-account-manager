@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/quadrix-hd/family-account-manager/internal/audit"
@@ -76,6 +79,7 @@ func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request, _ *auth.Ide
 func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request, id *auth.Identity) error {
 	var in struct {
 		Passphrase string `json:"passphrase"`
+		Password   string `json:"password"` // current login password (re-authentication)
 	}
 	if err := decodeJSON(w, r, 8192, &in); err != nil {
 		return err
@@ -85,6 +89,13 @@ func (s *Server) handleBackupExport(w http.ResponseWriter, r *http.Request, id *
 	}
 	if len(in.Passphrase) > 1024 {
 		return fieldErrs{"passphrase": "too_long"}.err()
+	}
+	if in.Password == "" {
+		return fieldErrs{"password": "required"}.err()
+	}
+	// The backup contains every user's password hash and TOTP secret: a session alone is not enough.
+	if err := s.auth.Reauthenticate(r.Context(), r, id, in.Password, "", false); err != nil {
+		return err
 	}
 	extendDeadlines(w, 10*time.Minute)
 	ip := s.auth.ClientIP(r)
@@ -133,6 +144,8 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, id 
 	var (
 		file         []byte
 		passphrase   string
+		password     string
+		code         string
 		includeUsers bool
 		seen         = map[string]bool{}
 	)
@@ -153,12 +166,17 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, id 
 		switch name {
 		case "file":
 			file, err = io.ReadAll(io.LimitReader(part, int64(backup.MaxSize)+1))
-		case "passphrase", "includeUsers":
+		case "passphrase", "includeUsers", "password", "code":
 			var b []byte
 			b, err = io.ReadAll(io.LimitReader(part, 1025))
-			if name == "passphrase" {
+			switch name {
+			case "passphrase":
 				passphrase = string(b)
-			} else {
+			case "password":
+				password = string(b)
+			case "code":
+				code = string(b)
+			default:
 				includeUsers = string(b) == "true"
 			}
 		default:
@@ -180,7 +198,18 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, id 
 	} else if len(passphrase) > 1024 {
 		f.add("passphrase", "too_long")
 	}
+	if password == "" {
+		f.add("password", "required")
+	} else if len(password) > auth.MaxPasswordLength {
+		f.add("password", "too_long")
+	}
 	if err := f.err(); err != nil {
+		return err
+	}
+	// Restoring replaces all data (and with includeUsers the users, i.e. password hashes and TOTP):
+	// require the current password, plus the second factor when users are replaced. Otherwise a stolen
+	// session could be turned into a permanent account takeover (export, edit users, restore).
+	if err := s.auth.Reauthenticate(r.Context(), r, id, password, code, includeUsers); err != nil {
 		return err
 	}
 	var (
@@ -212,6 +241,10 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, id 
 		// client has to log in again with the restored credentials.
 		doc.Sessions = []store.Session{}
 	}
+	// The audit log is not part of what a restore may change: keep the current one, so restoring an
+	// old backup cannot erase the trail of what happened since.
+	doc.Audit = cur.Audit
+	doc.Shares = mergeRestoredShares(doc.Shares, cur.Shares)
 	audit.Record(doc, audit.BackupRestored, id.UserID(), s.auth.ClientIP(r), "includeUsers="+strconv.FormatBool(includeUsers && len(doc.Users) > 0))
 	if err := s.st.Replace(doc, media); err != nil {
 		if errors.Is(err, store.ErrInvalidMedia) {
@@ -221,6 +254,28 @@ func (s *Server) handleBackupRestore(w http.ResponseWriter, r *http.Request, id 
 	}
 	writeJSON(w, http.StatusOK, struct{}{})
 	return nil
+}
+
+// mergeRestoredShares prevents a restore from reviving share links: a share from the backup keeps its
+// current state (revocation, consumed views, deleted ciphertext) if it still exists with the same
+// token; shares that no longer exist (purged) are restored as revoked without ciphertext. Shares
+// created after the backup are dropped like all other newer data.
+func mergeRestoredShares(restored, cur []store.Share) []store.Share {
+	byID := make(map[int64]store.Share, len(cur))
+	for _, sh := range cur {
+		byID[sh.ID] = sh
+	}
+	out := make([]store.Share, 0, len(restored))
+	for _, sh := range restored {
+		if c, ok := byID[sh.ID]; ok && c.TokenHash == sh.TokenHash {
+			out = append(out, c)
+			continue
+		}
+		sh.Revoked = true
+		sh.Ciphertext = ""
+		out = append(out, sh)
+	}
+	return out
 }
 
 // sanitizeImported drops invalid media references and repairs settings of a restored/imported
@@ -338,7 +393,8 @@ func (s *Server) migrateHTTPClient() *http.Client {
 		return s.migClient
 	}
 	return &http.Client{
-		Timeout: 60 * time.Second,
+		Timeout:   60 * time.Second,
+		Transport: migrateTransport(),
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 3 {
 				return errors.New("too many redirects")
@@ -352,6 +408,47 @@ func (s *Server) migrateHTTPClient() *http.Client {
 			}
 			return nil
 		},
+	}
+}
+
+// errBlockedAddress is returned when the migration would connect to a forbidden address.
+var errBlockedAddress = errors.New("migrate: destination address not allowed")
+
+// blockedMigrateAddr reports whether the migration client must not connect to a. Baserow usually runs
+// on the LAN, in the same Docker network or on the same host, so private and loopback addresses stay
+// allowed. Blocked are addresses that are never a Baserow server but are typical SSRF targets: link
+// local (cloud metadata services such as 169.254.169.254 / fd00:ec2::254 are link local or
+// ULA-mapped – the IPv4 one is covered here), unspecified (0.0.0.0 / :: reach the local host),
+// multicast and broadcast.
+func blockedMigrateAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	return !a.IsValid() || a.IsUnspecified() || a.IsLinkLocalUnicast() || a.IsLinkLocalMulticast() ||
+		a.IsInterfaceLocalMulticast() || a.IsMulticast() || a == netip.AddrFrom4([4]byte{255, 255, 255, 255}) ||
+		a == netip.MustParseAddr("fd00:ec2::254")
+}
+
+// migrateTransport checks the address at connect time (after DNS resolution, for every connection
+// incl. redirects), so DNS rebinding cannot smuggle a forbidden address past a check on the URL.
+// Proxies from the environment are not used: the check must see the real destination.
+func migrateTransport() *http.Transport {
+	d := &net.Dialer{
+		Timeout: 10 * time.Second,
+		Control: func(network, address string, _ syscall.RawConn) error {
+			ap, err := netip.ParseAddrPort(address)
+			if err != nil || blockedMigrateAddr(ap.Addr()) {
+				return errBlockedAddress
+			}
+			return nil
+		},
+	}
+	return &http.Transport{
+		Proxy:                 nil,
+		DialContext:           d.DialContext,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ResponseHeaderTimeout: 30 * time.Second,
+		MaxIdleConns:          4,
+		IdleConnTimeout:       30 * time.Second,
+		ForceAttemptHTTP2:     true,
 	}
 }
 

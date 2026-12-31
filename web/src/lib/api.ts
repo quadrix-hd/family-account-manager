@@ -124,7 +124,8 @@ export const api = {
   // vault
   vault: () => get<{ initialized: boolean; meta: VaultMeta | null }>("/api/vault"),
   initVault: (meta: VaultMeta) => post<object>("/api/vault", { meta }),
-  updateVault: (meta: VaultMeta) => put<object>("/api/vault", { meta }),
+  /** Needs the sign-in password (re-auth) and the updatedAt of the meta the client last read (compare-and-swap). */
+  updateVault: (meta: VaultMeta, password: string, previousUpdatedAt: string) => put<object>("/api/vault", { meta, password, previousUpdatedAt }),
 
   // shares
   shares: () => get<{ shares: Share[] }>("/api/shares"),
@@ -144,12 +145,14 @@ export const api = {
   settings: () => get<Settings>("/api/settings"),
   saveSettings: (s: Settings) => put<Settings>("/api/settings", s),
   audit: (limit = 200) => get<{ events: AuditEvent[] }>(`/api/audit?limit=${limit}`),
-  exportBackup: (passphrase: string) => request<Response>("/api/backup/export", { method: "POST", body: { passphrase }, raw: true }),
-  restoreBackup: (file: File, passphrase: string, includeUsers: boolean) => {
+  exportBackup: (passphrase: string, password: string) => request<Response>("/api/backup/export", { method: "POST", body: { passphrase, password }, raw: true }),
+  restoreBackup: (file: File, passphrase: string, includeUsers: boolean, password: string, code?: string) => {
     const form = new FormData();
     form.append("file", file);
     form.append("passphrase", passphrase);
     form.append("includeUsers", String(includeUsers));
+    form.append("password", password);
+    if (code) form.append("code", code);
     return request<object>("/api/backup/restore", { method: "POST", form });
   },
   migrateBaserow: (b: { url: string; token: string; tables: Record<string, number | null>; schemaLang: "de" | "en"; replace?: boolean; setupToken?: string }) =>

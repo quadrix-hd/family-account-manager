@@ -127,8 +127,14 @@ func (s *Store) hook(stage string) error {
 
 // load reads the store file or initializes a new document.
 func (s *Store) load() error {
-	// A leftover tmp file is an interrupted write; the real file is still intact.
+	// A leftover tmp file is an interrupted write; the real file is still intact. (Tmp files only
+	// ever contain ciphertext, but they would accumulate in the snapshot directory.)
 	_ = os.Remove(s.path() + tmpSuffix)
+	if tmps, err := filepath.Glob(filepath.Join(s.dir, snapshotDir, "*"+tmpSuffix)); err == nil {
+		for _, t := range tmps {
+			_ = os.Remove(t)
+		}
+	}
 
 	raw, err := os.ReadFile(s.path())
 	if errors.Is(err, os.ErrNotExist) {
@@ -153,8 +159,7 @@ func (s *Store) load() error {
 	}
 	if migrated {
 		// Keep the pre-migration state, then write the migrated document.
-		name := fmt.Sprintf("store-%s-premigrate.fam", s.clock().Format("20060102-150405"))
-		if err := s.copyToSnapshot(name); err != nil {
+		if err := s.copyToSnapshot(s.eventSnapshotName("premigrate")); err != nil {
 			return fmt.Errorf("store: snapshot before migration: %w", err)
 		}
 		if err := s.persist(doc, false); err != nil {
@@ -281,8 +286,7 @@ func (s *Store) Replace(doc *Document, media map[string][]byte) error {
 		cleanup()
 		return ErrClosed
 	}
-	name := fmt.Sprintf("store-%s-replace.fam", s.clock().Format("20060102-150405"))
-	if err := s.copyToSnapshot(name); err != nil {
+	if err := s.copyToSnapshot(s.eventSnapshotName("replace")); err != nil {
 		s.mu.Unlock()
 		cleanup()
 		return fmt.Errorf("store: snapshot before replace: %w", err)
@@ -442,6 +446,20 @@ func (s *Store) copyToSnapshot(name string) error {
 		return err
 	}
 	return s.writeAtomic(filepath.Join(s.dir, snapshotDir, name), data)
+}
+
+// eventSnapshotName returns a snapshot file name for an event (replace, premigrate) that does not
+// exist yet. Two events within the same second must not overwrite each other's snapshot: the
+// first one holds the state before the first restore/migration, which is the one worth keeping.
+// The names still sort chronologically with the hourly ones.
+func (s *Store) eventSnapshotName(kind string) string {
+	t := s.clock()
+	for i := 0; ; i++ {
+		name := fmt.Sprintf("store-%s.%09d-%s.fam", t.Format("20060102-150405"), t.Nanosecond()+i, kind)
+		if _, err := os.Stat(filepath.Join(s.dir, snapshotDir, name)); errors.Is(err, os.ErrNotExist) || i > 1000 {
+			return name
+		}
+	}
 }
 
 // pruneSnapshots keeps the newest keepSnaps snapshot files (names sort chronologically).

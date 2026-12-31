@@ -202,7 +202,7 @@ Validate meta like v1 (`src/app/actions/vault.ts`): `v=1`, kdf argon2id with m 1
 
 - `fam` / `fam serve` – run the server
 - `fam healthcheck` – used by the Docker HEALTHCHECK (GET `/api/health` on localhost)
-- `fam reset-password <username>` – prints a new random password (for lockouts; run via `docker compose exec`)
+- `fam reset-password <username>` – prints a new random password (for lockouts; with the server stopped: `docker compose stop && docker compose run --rm fam reset-password <user>` – the store is locked while the server runs)
 - `fam disable-totp <username>`
 - `fam gen-key` – prints a new FAM_SECRET_KEY
 

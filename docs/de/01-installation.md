@@ -34,7 +34,7 @@ sh install.sh
 | Dateien | Lädt `docker-compose.yml`, schreibt `.env` mit neuem `FAM_SECRET_KEY` (Modus `600`) |
 | Datenverzeichnis | Legt `data/` mit Besitzer uid/gid `65532` (Container-Benutzer) und Modus `700` an |
 | Start | `docker compose pull && docker compose up -d`, wartet auf `/api/health` |
-| Ergebnis | Gibt den Setup-Link `http://<server>:<port>/setup?token=…` aus und erinnert an die Sicherung des Schlüssels |
+| Ergebnis | Gibt den Setup-Link `http://<server>:<port>/setup#token=…` aus und erinnert an die Sicherung des Schlüssels |
 
 **Bind-Adresse:** `127.0.0.1` heißt, nur Programme auf demselben Server (dein Reverse Proxy) erreichen die App – die sicherste Wahl.
 `0.0.0.0` macht sie im ganzen Netz erreichbar; dann sollte eine Firewall nur den Reverse Proxy durchlassen
@@ -43,7 +43,7 @@ sh install.sh
 **SSH-Tunnel:** Ist die App an `127.0.0.1` gebunden und der Reverse Proxy noch nicht eingerichtet, öffnest du das Setup über einen Tunnel:
 
 ```bash
-ssh -L 3000:127.0.0.1:3000 user@dein-server     # dann lokal http://127.0.0.1:3000/setup?token=… öffnen
+ssh -L 3000:127.0.0.1:3000 user@dein-server     # dann lokal http://127.0.0.1:3000/setup#token=… öffnen
 ```
 
 ### Erneut ausführen
@@ -94,7 +94,7 @@ sudo docker compose up -d
 sudo docker compose logs fam | grep -i setup      # oder: sudo cat data/setup-token
 ```
 
-`http://127.0.0.1:3000/setup?token=<token>` öffnen.
+`http://127.0.0.1:3000/setup#token=<token>` öffnen.
 
 > [!NOTE]
 > **Permission denied auf `/data`?** Das Datenverzeichnis gehört nicht uid 65532. Beheben mit

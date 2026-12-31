@@ -184,7 +184,7 @@ function ShareView({ id, token, hasPassphrase, expiresAt, remaining }: ViewProps
         </p>
         <div className="mt-5 grid gap-3">
           {hasPassphrase ? (
-            <Input type="password" placeholder={P.passphrase} value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoFocus aria-label={P.passphrase} />
+            <Input type="password" autoComplete="off" placeholder={P.passphrase} value={passphrase} onChange={(e) => setPassphrase(e.target.value)} autoFocus aria-label={P.passphrase} />
           ) : null}
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           <Button onClick={reveal} disabled={busy || (hasPassphrase && !passphrase)} size="lg">

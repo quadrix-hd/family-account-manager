@@ -206,6 +206,7 @@ export function RecoveryDialog({ onClose }: { onClose: (ok: boolean) => void }) 
   const t = useT();
   const [rk, setRk] = useState("");
   const [pw, setPw] = useState("");
+  const [loginPw, setLoginPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   return (
@@ -222,7 +223,7 @@ export function RecoveryDialog({ onClose }: { onClose: (ok: boolean) => void }) 
             setBusy(true);
             setErr("");
             try {
-              await recover(rk, pw);
+              await recover(rk, pw, loginPw);
               toast.success(t.vault.newPasswordSet);
               onClose(true);
             } catch (x) {
@@ -233,16 +234,19 @@ export function RecoveryDialog({ onClose }: { onClose: (ok: boolean) => void }) 
           }}
         >
           <Field label={t.vault.recoveryKey}>
-            <Input value={rk} onChange={(e) => setRk(e.target.value)} placeholder="XXXX-XXXX-…" className="font-mono" autoFocus aria-label={t.vault.recoveryKey} />
+            <Input value={rk} onChange={(e) => setRk(e.target.value)} placeholder="XXXX-XXXX-…" className="font-mono" autoComplete="off" autoCapitalize="characters" spellCheck={false} autoFocus aria-label={t.vault.recoveryKey} />
           </Field>
           <Field label={t.vault.newMasterPassword}>
             <Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} aria-label={t.vault.newMasterPassword} />
           </Field>
           <StrengthBar pw={pw} />
+          <Field label={t.common.reauth.password} hint={t.common.reauth.passwordHint}>
+            <Input type="password" autoComplete="current-password" value={loginPw} onChange={(e) => setLoginPw(e.target.value)} aria-label={t.common.reauth.password} />
+          </Field>
           {err ? <p className="text-sm text-destructive">{err}</p> : null}
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onClose(false)}>{t.common.cancel}</Button>
-            <Button type="submit" disabled={busy || !rk || passwordStrength(pw).score < 2}>{busy ? <Loader2 className="animate-spin" /> : null}{t.vault.unlock}</Button>
+            <Button type="submit" disabled={busy || !rk || !loginPw || passwordStrength(pw).score < 2}>{busy ? <Loader2 className="animate-spin" /> : null}{t.vault.unlock}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

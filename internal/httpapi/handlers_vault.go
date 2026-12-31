@@ -61,18 +61,48 @@ func (s *Server) handleInitVault(w http.ResponseWriter, r *http.Request, id *aut
 	return nil
 }
 
+// handleUpdateVault replaces the wrapped vault key (master password change / new recovery key).
+// Body: {meta, password, previousUpdatedAt}. Replacing the wraps with garbage would make every secret
+// undecryptable, so a session alone is not enough: the current login password is required, and
+// previousUpdatedAt must equal the stored meta.updatedAt (compare-and-swap against stale clients).
 func (s *Server) handleUpdateVault(w http.ResponseWriter, r *http.Request, id *auth.Identity) error {
-	meta, err := s.decodeVault(w, r)
-	if err != nil {
+	var in struct {
+		Meta              *store.VaultMeta `json:"meta"`
+		Password          string           `json:"password"`
+		PreviousUpdatedAt *string          `json:"previousUpdatedAt"`
+	}
+	if err := decodeJSON(w, r, maxJSONBody, &in); err != nil {
+		return err
+	}
+	if err := validateVaultMeta(in.Meta); err != nil {
+		return err
+	}
+	f := fieldErrs{}
+	if in.Password == "" {
+		f.add("password", "required")
+	}
+	if in.PreviousUpdatedAt == nil {
+		f.add("previousUpdatedAt", "required")
+	}
+	if err := f.err(); err != nil {
+		return err
+	}
+	meta := in.Meta
+	var exists bool
+	s.st.Read(func(d *store.Document) { exists = d.Vault != nil })
+	if !exists {
+		return errVaultMissing
+	}
+	if err := s.auth.Reauthenticate(r.Context(), r, id, in.Password, "", false); err != nil {
 		return err
 	}
 	ip := s.auth.ClientIP(r)
-	err = s.st.Update(func(d *store.Document) error {
+	err := s.st.Update(func(d *store.Document) error {
 		if d.Vault == nil {
 			return errVaultMissing
 		}
 		// The vault key itself must not be replaced (that would orphan all secrets): createdAt is fixed.
-		if d.Vault.CreatedAt != meta.CreatedAt {
+		if d.Vault.CreatedAt != meta.CreatedAt || d.Vault.UpdatedAt != *in.PreviousUpdatedAt {
 			return errConflict
 		}
 		d.Vault = meta

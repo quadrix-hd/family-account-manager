@@ -3,14 +3,19 @@
 #  Family Account Manager v2 – production image
 #  node (SPA build) → go (static binary with the SPA embedded) → distroless
 # =====================================================================
+# Base images: Dependabot (docker) keeps them current. For reproducible builds pin them by digest,
+# e.g. golang:1.26-alpine@sha256:… – Dependabot then updates the digests too.
 ARG NODE_VERSION=22-alpine
-ARG GO_VERSION=1.24-alpine
+# Go toolchain: must be a release that still receives security fixes (the two newest minor
+# versions) – the standard library (net/http, crypto/*) is compiled into the binary.
+ARG GO_VERSION=1.26-alpine
 
 # ---------- 1. Web UI (platform independent, built once on the build host) ----------
 FROM --platform=$BUILDPLATFORM node:${NODE_VERSION} AS web
 WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
-RUN npm ci --no-audit --no-fund
+# --ignore-scripts: no install hooks of (transitive) npm packages run during the build
+RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY web/ ./
 RUN npm run build
 

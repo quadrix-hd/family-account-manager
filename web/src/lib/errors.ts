@@ -40,3 +40,16 @@ export function isApiError(err: unknown, ...codes: (keyof Codes | string)[]): er
 }
 
 export type { Codes as ErrorCodes, FieldCodes };
+
+/**
+ * Errors of re-authenticated actions (vault password change, backup): a wrong sign-in password / 2FA code comes back
+ * as `validation` with fields.password / fields.code, a stale vault as `conflict`.
+ */
+export function reauthMessage(t: Messages, err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.code === "validation" && err.fields.password) return t.common.reauth.wrongPassword;
+    if (err.code === "validation" && err.fields.code) return t.common.reauth.wrongCode;
+    if (err.code === "conflict") return t.common.reauth.vaultConflict;
+  }
+  return errorMessage(t, err);
+}

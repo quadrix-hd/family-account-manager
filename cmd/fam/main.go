@@ -200,11 +200,7 @@ func periodic(ctx context.Context, log *slog.Logger, st *store.Store, a *auth.Se
 			a.Prune()
 			api.Prune()
 		case <-sessions.C:
-			if n, err := a.Cleanup(ctx); err != nil {
-				log.Warn("session cleanup failed", "err", err)
-			} else if n > 0 {
-				log.Info("expired sessions removed", "count", n)
-			}
+			housekeep(ctx, log, st, a, time.Now().UTC())
 		case <-media.C:
 			if n, err := st.GCMedia(); err != nil {
 				log.Warn("media gc failed", "err", err)
@@ -212,6 +208,21 @@ func periodic(ctx context.Context, log *slog.Logger, st *store.Store, a *auth.Se
 				log.Info("orphaned media removed", "count", n)
 			}
 		}
+	}
+}
+
+// housekeep removes expired sessions and deletes the ciphertexts of expired, used up or revoked
+// shares (the docs promise that a share's content is destroyed once it is no longer active).
+func housekeep(ctx context.Context, log *slog.Logger, st *store.Store, a *auth.Service, now time.Time) {
+	if n, err := a.Cleanup(ctx); err != nil {
+		log.Warn("session cleanup failed", "err", err)
+	} else if n > 0 {
+		log.Info("expired sessions removed", "count", n)
+	}
+	if n, err := st.ExpireShares(now); err != nil {
+		log.Warn("share expiry failed", "err", err)
+	} else if n > 0 {
+		log.Info("ciphertexts of inactive shares deleted", "count", n)
 	}
 }
 

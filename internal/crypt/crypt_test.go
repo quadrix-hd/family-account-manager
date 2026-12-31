@@ -75,3 +75,40 @@ func TestTOTP(t *testing.T) {
 		t.Fatal("recovery codes")
 	}
 }
+
+func TestRecoveryCodesFormatAndAlphabet(t *testing.T) {
+	codes, hashes := NewRecoveryCodes(200)
+	counts := map[rune]int{}
+	for i, c := range codes {
+		if len(c) != 11 || c[5] != '-' || hashes[i] != SHA256Hex(NormalizeRecoveryCode(c)) {
+			t.Fatalf("bad code %q", c)
+		}
+		for _, r := range strings.ReplaceAll(c, "-", "") {
+			if !strings.ContainsRune(recoveryAlphabet, r) {
+				t.Fatalf("char %q outside alphabet", r)
+			}
+			counts[r]++
+		}
+	}
+	// 2000 draws over 31 symbols (~64.5 each): every symbol must appear, none wildly over-represented.
+	for _, r := range recoveryAlphabet {
+		if counts[r] == 0 || counts[r] > 130 {
+			t.Errorf("symbol %q drawn %d times", r, counts[r])
+		}
+	}
+}
+
+func TestCheckHashAndTOTPSecret(t *testing.T) {
+	h, err := HashPassword("long enough password")
+	if err != nil || CheckHash(h) != nil {
+		t.Fatalf("fresh hash rejected: %v", err)
+	}
+	for _, bad := range []string{"", "plain", "pbkdf2-sha256$99999$AAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA", "bcrypt$1$2$3"} {
+		if CheckHash(bad) == nil {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if !ValidTOTPSecret(NewTOTPSecret()) || ValidTOTPSecret("AAAA") || ValidTOTPSecret("not base32!") {
+		t.Error("ValidTOTPSecret")
+	}
+}

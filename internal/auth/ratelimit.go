@@ -14,6 +14,10 @@ type Limiter struct {
 	window time.Duration
 	now    func() time.Time
 	m      map[string]*bucket
+	// failClosed: when the table is full of blocked keys, unknown keys are treated as blocked
+	// instead of dropping state (used for the per-username lockout, see makeRoom).
+	failClosed bool
+	maxKeys    int
 }
 
 type bucket struct {
@@ -21,12 +25,22 @@ type bucket struct {
 	first time.Time
 }
 
-// maxKeys bounds memory under attack; expired buckets are pruned when exceeded.
-const maxKeys = 10_000
+// defaultMaxKeys bounds memory under attack (see makeRoom).
+const defaultMaxKeys = 10_000
 
-// NewLimiter allows max events per window and key.
+// NewLimiter allows max events per window and key. When the key table is full and only blocked keys
+// are left, it fails open (forgets everything); use NewLockoutLimiter where that must not happen.
 func NewLimiter(max int, window time.Duration) *Limiter {
-	return &Limiter{max: max, window: window, now: time.Now, m: make(map[string]*bucket)}
+	return &Limiter{max: max, window: window, now: time.Now, m: make(map[string]*bucket), maxKeys: defaultMaxKeys}
+}
+
+// NewLockoutLimiter is a Limiter that never forgets a blocked key to make room: if the table is full
+// of blocked keys, new keys are blocked too until entries expire. Flooding it with junk keys can
+// therefore not lift an existing lockout.
+func NewLockoutLimiter(max int, window time.Duration) *Limiter {
+	l := NewLimiter(max, window)
+	l.failClosed = true
+	return l
 }
 
 // Check reports whether another event is allowed, and otherwise how long to wait. It records nothing.
@@ -39,6 +53,9 @@ func (l *Limiter) Check(key string) (bool, time.Duration) {
 func (l *Limiter) check(key string, now time.Time) (bool, time.Duration) {
 	b := l.m[key]
 	if b == nil || now.Sub(b.first) >= l.window {
+		if b == nil && l.failClosed && len(l.m) >= l.maxKeys && !l.makeRoom(now) {
+			return false, l.window
+		}
 		return true, 0
 	}
 	if b.count >= l.max {
@@ -57,14 +74,44 @@ func (l *Limiter) Hit(key string) int {
 func (l *Limiter) hit(key string, now time.Time) int {
 	b := l.m[key]
 	if b == nil || now.Sub(b.first) >= l.window {
-		if len(l.m) >= maxKeys {
-			l.prune(now)
+		if b == nil && len(l.m) >= l.maxKeys && !l.makeRoom(now) {
+			// fail closed: the key is not tracked, check() reports it as blocked
+			return l.max + 1
 		}
 		b = &bucket{first: now}
 		l.m[key] = b
 	}
 	b.count++
 	return b.count
+}
+
+// makeRoom frees space when the key table is full (distributed attack). It first drops expired
+// buckets, then the buckets with the fewest events (keys an attacker created by the thousand with a
+// single attempt each), but never a blocked bucket: evicting those would let a flood of junk keys lift
+// a lockout. Reports whether there is room for a new key afterwards. A fail-open limiter forgets
+// everything as a last resort (the per-username lockout and the global delay still apply).
+func (l *Limiter) makeRoom(now time.Time) bool {
+	target := l.maxKeys * 9 / 10
+	for k, b := range l.m {
+		if now.Sub(b.first) >= l.window {
+			delete(l.m, k)
+		}
+	}
+	for c := 1; c < l.max && len(l.m) > target; c++ {
+		for k, b := range l.m {
+			if b.count <= c {
+				delete(l.m, k)
+			}
+		}
+	}
+	if len(l.m) < l.maxKeys {
+		return true
+	}
+	if l.failClosed {
+		return false
+	}
+	clear(l.m)
+	return true
 }
 
 // Take atomically checks and records an event. It returns false (and records nothing) when the limit
@@ -99,11 +146,6 @@ func (l *Limiter) prune(now time.Time) {
 		if now.Sub(b.first) >= l.window {
 			delete(l.m, k)
 		}
-	}
-	// Still too many keys (distributed attack): drop everything rather than grow unbounded.
-	// The global progressive delay keeps slowing attackers down in that case.
-	if len(l.m) >= maxKeys {
-		clear(l.m)
 	}
 }
 

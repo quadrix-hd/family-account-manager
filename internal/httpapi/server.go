@@ -156,6 +156,9 @@ func (s *Server) Handler() http.Handler {
 	api := jsonErrors(s.csrf(s.setupGate(s.mux)))
 	root := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api" || strings.HasPrefix(r.URL.Path, "/api/") {
+			// default for every API response, incl. redirects and errors produced by ServeMux;
+			// handlers that may be cached (media) override it
+			w.Header().Set("Cache-Control", "no-store")
 			api.ServeHTTP(w, r)
 			return
 		}

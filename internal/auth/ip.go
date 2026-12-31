@@ -78,3 +78,18 @@ func parseIP(s string) (string, bool) {
 	}
 	return a.Unmap().WithZone("").String(), true
 }
+
+// LimitKey maps a client IP (as returned by ClientIP) to the key used by the per-IP rate limits.
+// IPv6 clients usually control a whole /64 (privacy extensions, or simply picking any address of the
+// prefix), so IPv6 addresses are grouped by their /64 prefix; IPv4 addresses are used as they are.
+func LimitKey(ip string) string {
+	a, err := netip.ParseAddr(ip)
+	if err != nil || !a.Is6() || a.Is4In6() {
+		return ip
+	}
+	p, err := a.WithZone("").Prefix(64)
+	if err != nil {
+		return ip
+	}
+	return p.String()
+}

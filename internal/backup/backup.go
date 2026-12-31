@@ -128,6 +128,9 @@ func Import(data []byte, passphrase string) (*store.Document, map[string][]byte,
 		return nil, nil, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	doc.Sessions = []store.Session{}
+	if err := doc.Validate(); err != nil {
+		return nil, nil, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
 
 	media := make(map[string][]byte, len(p.Media))
 	for id, b := range p.Media {

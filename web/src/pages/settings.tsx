@@ -25,7 +25,7 @@ import { api, type AuditEvent, type SessionInfo } from "@/lib/api";
 import type { Settings } from "@/lib/api-types";
 import { useData } from "@/lib/data";
 import { ISSUE_KEYS, issueLabel } from "@/lib/domain/completeness";
-import { errorMessage, fieldErrors } from "@/lib/errors";
+import { errorMessage, fieldErrors, reauthMessage } from "@/lib/errors";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALES, LOCALE_NAMES } from "@/lib/i18n/config";
 import { formatDate, relativeTime } from "@/lib/i18n/format";
@@ -513,6 +513,7 @@ function VaultTab() {
   const [dlg, setDlg] = useState<null | "pw" | "rk">(null);
   const [oldPw, setOldPw] = useState("");
   const [newPw, setNewPw] = useState("");
+  const [loginPw, setLoginPw] = useState("");
   const [busy, setBusy] = useState(false);
   const [newRk, setNewRk] = useState("");
 
@@ -520,8 +521,14 @@ function VaultTab() {
     setDlg(null);
     setOldPw("");
     setNewPw("");
+    setLoginPw("");
     setNewRk("");
   };
+  const loginField = (
+    <Field label={t.common.reauth.password} hint={t.common.reauth.passwordHint}>
+      <Input type="password" value={loginPw} onChange={(e) => setLoginPw(e.target.value)} autoComplete="current-password" />
+    </Field>
+  );
 
   return (
     <Card>
@@ -567,7 +574,7 @@ function VaultTab() {
               e.preventDefault();
               setBusy(true);
               try {
-                await v.changePassword(oldPw, newPw);
+                await v.changePassword(oldPw, newPw, loginPw);
                 toast.success(tv.passwordChanged);
                 close();
               } catch (x) {
@@ -580,9 +587,10 @@ function VaultTab() {
             <Field label={tv.currentPassword}><Input type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} autoComplete="current-password" /></Field>
             <Field label={tv.newPassword}><Input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} autoComplete="new-password" /></Field>
             <StrengthBar pw={newPw} />
+            {loginField}
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={close}>{t.common.cancel}</Button>
-              <Button type="submit" disabled={busy || !oldPw || passwordStrength(newPw).score < 2}>{busy ? <Loader2 className="animate-spin" /> : null}{tv.change}</Button>
+              <Button type="submit" disabled={busy || !oldPw || !loginPw || passwordStrength(newPw).score < 2}>{busy ? <Loader2 className="animate-spin" /> : null}{tv.change}</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -601,8 +609,9 @@ function VaultTab() {
                 e.preventDefault();
                 setBusy(true);
                 try {
-                  setNewRk(await v.regenerateRecovery(oldPw));
+                  setNewRk(await v.regenerateRecovery(oldPw, loginPw));
                   setOldPw("");
+                  setLoginPw("");
                 } catch (x) {
                   toast.error(errorMessage(t, x));
                 } finally {
@@ -611,9 +620,10 @@ function VaultTab() {
               }}
             >
               <Field label={tv.confirmPassword}><Input type="password" value={oldPw} onChange={(e) => setOldPw(e.target.value)} autoComplete="current-password" /></Field>
+              {loginField}
               <DialogFooter>
                 <Button type="button" variant="ghost" onClick={close}>{t.common.cancel}</Button>
-                <Button type="submit" disabled={busy || !oldPw}>{busy ? <Loader2 className="animate-spin" /> : null}{tv.generate}</Button>
+                <Button type="submit" disabled={busy || !oldPw || !loginPw}>{busy ? <Loader2 className="animate-spin" /> : null}{tv.generate}</Button>
               </DialogFooter>
             </form>
           ) : (
@@ -661,7 +671,10 @@ function BackupTab() {
   const t = useT();
   const b = t.settings.backup;
   const { refresh } = useData();
-  const { reload } = useSession();
+  const { reload, user } = useSession();
+  const [loginPw, setLoginPw] = useState("");
+  const [rLoginPw, setRLoginPw] = useState("");
+  const [rCode, setRCode] = useState("");
   const [pass, setPass] = useState("");
   const [pass2, setPass2] = useState("");
   const [exporting, setExporting] = useState(false);
@@ -681,7 +694,7 @@ function BackupTab() {
     if (Object.keys(local).length) return;
     setExporting(true);
     try {
-      const res = await api.exportBackup(pass);
+      const res = await api.exportBackup(pass, loginPw);
       const blob = await res.blob();
       const cd = res.headers.get("Content-Disposition") ?? "";
       const m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
@@ -690,9 +703,10 @@ function BackupTab() {
       toast.success(b.export.done);
       setPass("");
       setPass2("");
+      setLoginPw("");
     } catch (x) {
       setExpErrs(fieldErrors(t, x) ?? {});
-      toast.error(errorMessage(t, x));
+      toast.error(reauthMessage(t, x));
     } finally {
       setExporting(false);
     }
@@ -702,13 +716,15 @@ function BackupTab() {
     if (!file) return;
     setRestoring(true);
     try {
-      await api.restoreBackup(file, rpass, includeUsers);
+      await api.restoreBackup(file, rpass, includeUsers, rLoginPw, includeUsers && user?.totpEnabled ? rCode : undefined);
       toast.success(b.restore.done);
       setFile(null);
       setRpass("");
+      setRLoginPw("");
+      setRCode("");
       await Promise.all([refresh(), reload()]);
     } catch (x) {
-      toast.error(errorMessage(t, x));
+      toast.error(reauthMessage(t, x));
     } finally {
       setRestoring(false);
     }
@@ -732,8 +748,11 @@ function BackupTab() {
             <Field label={b.export.repeat} htmlFor="bk-pass2" error={expErrs.repeat}>
               <Input id="bk-pass2" type="password" value={pass2} onChange={(e) => setPass2(e.target.value)} autoComplete="new-password" />
             </Field>
+            <Field label={t.common.reauth.password} htmlFor="bk-login" hint={t.common.reauth.passwordHint}>
+              <Input id="bk-login" type="password" value={loginPw} onChange={(e) => setLoginPw(e.target.value)} autoComplete="current-password" />
+            </Field>
             <div>
-              <Button type="submit" disabled={exporting || !pass}>{exporting ? <Loader2 className="animate-spin" /> : <Download />}{b.export.submit}</Button>
+              <Button type="submit" disabled={exporting || !pass || !loginPw}>{exporting ? <Loader2 className="animate-spin" /> : <Download />}{b.export.submit}</Button>
             </div>
           </form>
           <p className="mt-4 flex items-center gap-1.5 text-xs text-muted-foreground"><Info className="size-3.5" />{b.snapshotsHint}</p>
@@ -748,7 +767,7 @@ function BackupTab() {
           </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={(e) => { e.preventDefault(); if (file && rpass) setConfirm(true); }} className="grid gap-4 sm:max-w-md">
+          <form onSubmit={(e) => { e.preventDefault(); if (file && rpass && rLoginPw) setConfirm(true); }} className="grid gap-4 sm:max-w-md">
             <Field label={b.restore.file} htmlFor="bk-file">
               <Input id="bk-file" type="file" accept=".fambak,application/octet-stream" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="file:mr-3 file:border-0 file:bg-transparent file:text-sm file:font-medium" />
             </Field>
@@ -762,8 +781,16 @@ function BackupTab() {
                 <span className="block text-xs text-muted-foreground">{b.restore.includeUsersHint}</span>
               </span>
             </label>
+            <Field label={t.common.reauth.password} htmlFor="bk-rlogin" hint={t.common.reauth.passwordHint}>
+              <Input id="bk-rlogin" type="password" value={rLoginPw} onChange={(e) => setRLoginPw(e.target.value)} autoComplete="current-password" />
+            </Field>
+            {includeUsers && user?.totpEnabled ? (
+              <Field label={t.common.reauth.code} htmlFor="bk-rcode">
+                <Input id="bk-rcode" value={rCode} onChange={(e) => setRCode(e.target.value)} autoComplete="one-time-code" inputMode="text" spellCheck={false} />
+              </Field>
+            ) : null}
             <div>
-              <Button type="submit" variant="outline" disabled={restoring || !file || !rpass}>{restoring ? <Loader2 className="animate-spin" /> : <Upload />}{b.restore.submit}</Button>
+              <Button type="submit" variant="outline" disabled={restoring || !file || !rpass || !rLoginPw || (includeUsers && !!user?.totpEnabled && !rCode)}>{restoring ? <Loader2 className="animate-spin" /> : <Upload />}{b.restore.submit}</Button>
             </div>
           </form>
           <ConfirmDialog open={confirm} onOpenChange={setConfirm} title={b.restore.confirmTitle} description={b.restore.confirmDescription} confirmLabel={b.restore.submit} onConfirm={doRestore} />

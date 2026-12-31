@@ -202,7 +202,7 @@ func remaining(sh *store.Share) *int {
 
 func (s *Server) handlePublicShare(w http.ResponseWriter, r *http.Request) error {
 	ip := s.auth.ClientIP(r)
-	if ok, wait := s.shareStatus.Take(ip); !ok {
+	if ok, wait := s.shareStatus.Take(auth.LimitKey(ip)); !ok {
 		return rateLimitedErr(int(wait.Seconds()) + 1)
 	}
 	id, ok := parseID(r.PathValue("id"))
@@ -238,7 +238,7 @@ func (s *Server) handlePublicShare(w http.ResponseWriter, r *http.Request) error
 
 func (s *Server) handlePublicShareOpen(w http.ResponseWriter, r *http.Request) error {
 	ip := s.auth.ClientIP(r)
-	if ok, wait := s.shareOpen.Take(ip); !ok {
+	if ok, wait := s.shareOpen.Take(auth.LimitKey(ip)); !ok {
 		return rateLimitedErr(int(wait.Seconds()) + 1)
 	}
 	var in struct {

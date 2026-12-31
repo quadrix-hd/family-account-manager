@@ -40,7 +40,21 @@ async function aesKey(raw: Uint8Array<ArrayBuffer>, usages: KeyUsage[] = ["encry
   return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, usages);
 }
 
+/**
+ * Same bounds the server enforces for stored vault metadata (internal/httpapi validateVaultMeta).
+ * Checked again here so tampered metadata can neither make the tab allocate gigabytes of memory nor
+ * silently use a trivially weak KDF.
+ */
+function checkKdf(kdf: KdfParams) {
+  const int = (n: unknown, lo: number, hi: number) => Number.isInteger(n) && (n as number) >= lo && (n as number) <= hi;
+  if (kdf?.alg !== "argon2id" || !int(kdf.m, 19456, 262144) || !int(kdf.t, 2, 10) || !int(kdf.p, 1, 8) ||
+      typeof kdf.salt !== "string" || !/^[A-Za-z0-9_-]{16,64}$/.test(kdf.salt)) {
+    throw new Error("ERR_UNKNOWN_FORMAT");
+  }
+}
+
 async function deriveKek(password: string, kdf: KdfParams): Promise<CryptoKey> {
+  checkKdf(kdf);
   const raw = await argon2id({
     password: password.normalize("NFKC"),
     salt: fromB64u(kdf.salt),
@@ -50,11 +64,19 @@ async function deriveKek(password: string, kdf: KdfParams): Promise<CryptoKey> {
     hashLength: 32,
     outputType: "binary",
   });
-  return aesKey(new Uint8Array(raw));
+  const bytes = new Uint8Array(raw);
+  try {
+    return await aesKey(bytes);
+  } finally {
+    // Only the non-extractable CryptoKey survives; wipe the raw KEK bytes.
+    bytes.fill(0);
+    raw.fill(0);
+  }
 }
 
 async function recoveryKek(recovery: Uint8Array<ArrayBuffer>): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey("raw", recovery, "HKDF", false, ["deriveKey"]);
+  recovery.fill(0);
   return crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: utf8.encode("fam-vault-recovery"), info: utf8.encode("v1") },
     base,
@@ -99,19 +121,20 @@ export function parseRecoveryKey(text: string): Uint8Array<ArrayBuffer> {
 export async function createVault(password: string) {
   const vk = randomBytes(32);
   const recovery = randomBytes(32);
+  const recoveryKey = formatRecoveryKey(recovery);
   const kdf: KdfParams = { ...DEFAULT_KDF, salt: b64u(randomBytes(16)) };
   const now = new Date().toISOString();
   const meta: VaultMeta = {
     v: 1,
     kdf,
     wrapPw: await seal(await deriveKek(password, kdf), vk, "vault-key"),
-    wrapRk: await seal(await recoveryKek(recovery), vk, "vault-key"),
+    wrapRk: await seal(await recoveryKek(recovery), vk, "vault-key"), // wipes `recovery`
     createdAt: now,
     updatedAt: now,
   };
   const key = await aesKey(vk);
   vk.fill(0);
-  return { meta, key, recoveryKey: formatRecoveryKey(recovery) };
+  return { meta, key, recoveryKey };
 }
 
 async function unwrapRaw(meta: VaultMeta, by: { password: string } | { recovery: string }) {
@@ -119,7 +142,7 @@ async function unwrapRaw(meta: VaultMeta, by: { password: string } | { recovery:
     if ("password" in by) return await open(await deriveKek(by.password, meta.kdf), meta.wrapPw, "vault-key");
     return await open(await recoveryKek(parseRecoveryKey(by.recovery)), meta.wrapRk, "vault-key");
   } catch (e) {
-    if (e instanceof Error && e.message === "ERR_INCOMPLETE_RECOVERY_KEY") throw e;
+    if (e instanceof Error && (e.message === "ERR_INCOMPLETE_RECOVERY_KEY" || e.message === "ERR_UNKNOWN_FORMAT")) throw e;
     throw new Error("password" in by ? "ERR_WRONG_PASSWORD" : "ERR_WRONG_RECOVERY_KEY", { cause: e });
   }
 }
@@ -144,9 +167,10 @@ export async function rewrapPassword(meta: VaultMeta, by: { password: string } |
 export async function rewrapRecovery(meta: VaultMeta, password: string): Promise<{ meta: VaultMeta; recoveryKey: string }> {
   const raw = await unwrapRaw(meta, { password });
   const recovery = randomBytes(32);
-  const wrapRk = await seal(await recoveryKek(recovery), raw, "vault-key");
+  const recoveryKey = formatRecoveryKey(recovery);
+  const wrapRk = await seal(await recoveryKek(recovery), raw, "vault-key"); // wipes `recovery`
   raw.fill(0);
-  return { meta: { ...meta, wrapRk, updatedAt: new Date().toISOString() }, recoveryKey: formatRecoveryKey(recovery) };
+  return { meta: { ...meta, wrapRk, updatedAt: new Date().toISOString() }, recoveryKey };
 }
 
 export async function encryptSecret(key: CryptoKey, accountId: number, secret: AccountSecret): Promise<string> {
@@ -173,6 +197,7 @@ export type SharePayload = {
 
 const SHARE_KDF = { m: 19456, t: 2, p: 1 }; // lighter, as it comes on top of the 256-bit link key
 
+/** Derives the share key. Wipes linkKey (and the intermediate key material) after use. */
 async function shareKey(linkKey: Uint8Array<ArrayBuffer>, passphrase?: string, salt?: string): Promise<CryptoKey> {
   let ikm = linkKey;
   if (passphrase && salt) {
@@ -186,8 +211,11 @@ async function shareKey(linkKey: Uint8Array<ArrayBuffer>, passphrase?: string, s
       outputType: "binary",
     });
     ikm = new Uint8Array([...linkKey, ...pp]);
+    pp.fill(0);
   }
   const base = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveKey"]);
+  ikm.fill(0);
+  if (ikm !== linkKey) linkKey.fill(0);
   return crypto.subtle.deriveKey(
     { name: "HKDF", hash: "SHA-256", salt: utf8.encode("fam-share"), info: utf8.encode("v1") },
     base,
@@ -199,10 +227,11 @@ async function shareKey(linkKey: Uint8Array<ArrayBuffer>, passphrase?: string, s
 
 export async function encryptShare(payload: SharePayload, passphrase?: string) {
   const linkKey = randomBytes(32);
+  const fragment = b64u(linkKey); // before shareKey(), which wipes linkKey
   const passSalt = passphrase ? b64u(randomBytes(16)) : "";
   const key = await shareKey(linkKey, passphrase, passSalt);
   const ciphertext = await seal(key, utf8.encode(JSON.stringify(payload)), "share");
-  return { ciphertext, passSalt, fragment: b64u(linkKey) };
+  return { ciphertext, passSalt, fragment };
 }
 
 export async function decryptShare(ciphertext: string, fragment: string, passphrase?: string, passSalt?: string): Promise<SharePayload> {
@@ -225,8 +254,16 @@ export function generatePassword(length = 20, opts = { symbols: true }): string 
   };
   const out = sets.map(pick);
   while (out.length < length) out.push(pick(all));
+  // Fisher–Yates with an unbiased index (rejection sampling, like pick()).
+  const below = (n: number) => {
+    const max = 256 - (256 % n);
+    for (;;) {
+      const b = randomBytes(1)[0];
+      if (b < max) return b % n;
+    }
+  };
   for (let i = out.length - 1; i > 0; i--) {
-    const j = randomBytes(1)[0] % (i + 1);
+    const j = below(i + 1);
     [out[i], out[j]] = [out[j], out[i]];
   }
   return out.join("");

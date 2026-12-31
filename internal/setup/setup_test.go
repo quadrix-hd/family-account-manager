@@ -41,11 +41,11 @@ func TestTokenLifecycle(t *testing.T) {
 
 func TestSetupURL(t *testing.T) {
 	tests := map[string]string{
-		":3000":         "http://localhost:3000/setup?token=T",
-		"0.0.0.0:8080":  "http://localhost:8080/setup?token=T",
-		"10.0.0.5:3000": "http://10.0.0.5:3000/setup?token=T",
-		"[::]:3000":     "http://localhost:3000/setup?token=T",
-		"garbage":       "http://localhost:3000/setup?token=T",
+		":3000":         "http://localhost:3000/setup#token=T",
+		"0.0.0.0:8080":  "http://localhost:8080/setup#token=T",
+		"10.0.0.5:3000": "http://10.0.0.5:3000/setup#token=T",
+		"[::]:3000":     "http://localhost:3000/setup#token=T",
+		"garbage":       "http://localhost:3000/setup#token=T",
 	}
 	for in, want := range tests {
 		if got := SetupURL(in, "T"); got != want {

@@ -81,6 +81,10 @@ curl -fsSL https://raw.githubusercontent.com/quadrix-hd/family-account-manager/m
     <td><img src="docs/screenshots/incomplete.png" alt="Incomplete accounts" /><p align="center"><sub>Missing information at a glance</sub></p></td>
     <td><img src="docs/screenshots/people.png" alt="Family members" /><p align="center"><sub>Family members</sub></p></td>
   </tr>
+  <tr>
+    <td><img src="docs/screenshots/setup.png" alt="Setup wizard" /><p align="center"><sub>Setup wizard after the one-command install</sub></p></td>
+    <td><img src="docs/screenshots/settings-security.png" alt="Security settings" /><p align="center"><sub>Two-factor sign-in and active sessions</sub></p></td>
+  </tr>
 </table>
 
 <p align="center"><img src="docs/screenshots/mobile.png" alt="Mobile view" width="260" /></p>
@@ -122,7 +126,7 @@ The installer
 2. asks for the install directory (default `/opt/family-account-manager`), bind address, port, reverse proxy and time zone,
 3. writes `docker-compose.yml` and a `.env` with a freshly generated encryption key (`chmod 600`),
 4. creates `data/` owned by the container user (uid 65532), pulls the image and starts it,
-5. prints a one-time link like `http://<server>:3000/setup?token=…` – open it and finish the **setup wizard** in your browser.
+5. prints a one-time link like `http://<server>:3000/setup#token=…` – open it and finish the **setup wizard** in your browser.
 
 > [!IMPORTANT]
 > Back up the `FAM_SECRET_KEY` from `.env` **separately** from your data (e.g. in a password manager). Without it, `./data` cannot be decrypted.
@@ -139,7 +143,7 @@ sudo curl -fsSL -o .env https://raw.githubusercontent.com/quadrix-hd/family-acco
 sudo sed -i "s|^FAM_SECRET_KEY=.*|FAM_SECRET_KEY=$(openssl rand -base64 32)|" .env && sudo chmod 600 .env
 sudo mkdir -p data && sudo chown 65532:65532 data && sudo chmod 700 data
 sudo docker compose up -d
-sudo cat data/setup-token        # → open http://127.0.0.1:3000/setup?token=<token>
+sudo cat data/setup-token        # → open http://127.0.0.1:3000/setup#token=<token>
 ```
 
 ### Reverse proxy

@@ -34,21 +34,37 @@ func HashPassword(password string) (string, error) {
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key)), nil
 }
 
-// VerifyPassword checks password against an encoded hash in constant time.
-// needsRehash is true when the hash uses fewer iterations than PasswordIterations.
-func VerifyPassword(password, encoded string) (ok bool, needsRehash bool, err error) {
+// parseHash splits an encoded hash and enforces the parameter bounds.
+func parseHash(encoded string) (iter int, salt, want []byte, err error) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 4 || parts[0] != "pbkdf2-sha256" {
-		return false, false, ErrBadHash
+		return 0, nil, nil, ErrBadHash
 	}
-	iter, err := strconv.Atoi(parts[1])
+	iter, err = strconv.Atoi(parts[1])
 	if err != nil || iter < MinIterations || iter > 10_000_000 {
-		return false, false, ErrBadHash
+		return 0, nil, nil, ErrBadHash
 	}
 	salt, err1 := base64.RawStdEncoding.DecodeString(parts[2])
 	want, err2 := base64.RawStdEncoding.DecodeString(parts[3])
-	if err1 != nil || err2 != nil || len(salt) < 8 || len(want) < 16 {
-		return false, false, ErrBadHash
+	if err1 != nil || err2 != nil || len(salt) < 8 || len(want) < 16 || len(salt) > 64 || len(want) > 64 {
+		return 0, nil, nil, ErrBadHash
+	}
+	return iter, salt, want, nil
+}
+
+// CheckHash reports whether encoded is a well-formed password hash with acceptable parameters
+// (without computing it). Used to validate restored documents.
+func CheckHash(encoded string) error {
+	_, _, _, err := parseHash(encoded)
+	return err
+}
+
+// VerifyPassword checks password against an encoded hash in constant time.
+// needsRehash is true when the hash uses fewer iterations than PasswordIterations.
+func VerifyPassword(password, encoded string) (ok bool, needsRehash bool, err error) {
+	iter, salt, want, err := parseHash(encoded)
+	if err != nil {
+		return false, false, err
 	}
 	got, err := pbkdf2.Key(sha256.New, password, salt, iter, len(want))
 	if err != nil {

@@ -643,7 +643,7 @@ func TestVaultSettingsAudit(t *testing.T) {
 		t.Fatal(r.body)
 	}
 	m := validMeta()
-	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": m}), 409, "vault_not_initialized")
+	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": m, "password": testPassword, "previousUpdatedAt": ""}), 409, "vault_not_initialized")
 	bad := *m
 	bad.KDF.M = 10
 	e.expect(e.req("POST", "/api/vault", map[string]any{"meta": bad}), 400, "validation")
@@ -651,10 +651,10 @@ func TestVaultSettingsAudit(t *testing.T) {
 	e.expect(e.req("POST", "/api/vault", map[string]any{"meta": m}), 409, "vault_exists")
 	other := *m
 	other.CreatedAt = "2030-01-01T00:00:00Z"
-	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": other}), 409, "conflict")
+	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": other, "password": testPassword, "previousUpdatedAt": m.UpdatedAt}), 409, "conflict")
 	upd := *m
 	upd.UpdatedAt = "2027-01-01T00:00:00Z"
-	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": upd}), 200, "")
+	e.expect(e.req("PUT", "/api/vault", map[string]any{"meta": upd, "password": testPassword, "previousUpdatedAt": m.UpdatedAt}), 200, "")
 
 	s := map[string]any{"appName": "Ours", "publicUrl": "https://fam.example.com/", "defaultLocale": "de", "completenessIgnore": []string{"recovery"}, "autoLockMinutes": 30}
 	r = e.req("PUT", "/api/settings", s)
@@ -680,8 +680,8 @@ func TestVaultSettingsAudit(t *testing.T) {
 func TestBackupRoundtrip(t *testing.T) {
 	e := newEnv(t)
 	e.doSetup()
-	e.expect(e.req("POST", "/api/backup/export", map[string]string{"passphrase": "short"}), 400, "validation")
-	r := e.req("POST", "/api/backup/export", map[string]string{"passphrase": "backup passphrase 123"})
+	e.expect(e.req("POST", "/api/backup/export", map[string]string{"passphrase": "short", "password": testPassword}), 400, "validation")
+	r := e.req("POST", "/api/backup/export", map[string]string{"passphrase": "backup passphrase 123", "password": testPassword})
 	if r.Code != 200 || r.Header().Get("Content-Type") != "application/octet-stream" ||
 		!strings.Contains(r.Header().Get("Content-Disposition"), ".fambak") {
 		t.Fatalf("export: %d %s", r.Code, r.Body.String())
@@ -689,9 +689,9 @@ func TestBackupRoundtrip(t *testing.T) {
 	file := r.Body.Bytes()
 	// change data, then restore
 	e.expect(e.req("POST", "/api/categories", map[string]any{"name": "After backup", "description": "", "icon": "", "color": ""}), 201, "")
-	e.expect(e.upload("/api/backup/restore", "file", file, map[string]string{"passphrase": "wrong passphrase!!", "includeUsers": "false"}), 400, "wrong_passphrase")
-	e.expect(e.upload("/api/backup/restore", "file", []byte("garbage"), map[string]string{"passphrase": "backup passphrase 123"}), 400, "validation")
-	e.expect(e.upload("/api/backup/restore", "file", file, map[string]string{"passphrase": "backup passphrase 123", "includeUsers": "false"}), 200, "")
+	e.expect(e.upload("/api/backup/restore", "file", file, map[string]string{"passphrase": "wrong passphrase!!", "includeUsers": "false", "password": testPassword}), 400, "wrong_passphrase")
+	e.expect(e.upload("/api/backup/restore", "file", []byte("garbage"), map[string]string{"passphrase": "backup passphrase 123", "password": testPassword}), 400, "validation")
+	e.expect(e.upload("/api/backup/restore", "file", file, map[string]string{"passphrase": "backup passphrase 123", "includeUsers": "false", "password": testPassword}), 200, "")
 	r = e.req("GET", "/api/snapshot", nil)
 	e.expect(r, 200, "") // session kept
 	for _, c := range r.body["categories"].([]any) {
