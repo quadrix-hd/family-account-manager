@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2
+
+**Changed**
+- The Docker image is now pinned to the 1.3 line (`ghcr.io/quadrix-hd/family-account-manager:1.3`) and v1 releases no longer
+  publish `:latest`. Version 2 is a complete rewrite (Go, no Baserow) and will take over `:latest`; this release makes sure
+  `docker compose pull` on a v1 installation never jumps to v2 by accident. Migrating to v2 is a deliberate step (see the v2 docs).
+
 ## 1.3.1
 
 **New**

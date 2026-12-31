@@ -7,7 +7,7 @@
 **A self-hosted dashboard for all of your family's accounts, logins and digital access –<br/>with an end-to-end encrypted vault and one-time share links.**
 
 [![CI](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/quadrix-hd/family-account-manager/actions/workflows/ci.yml)
-![Version](https://img.shields.io/badge/version-1.3.1-8b5cf6)
+![Version](https://img.shields.io/badge/version-1.3.2-8b5cf6)
 ![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
 ![Baserow](https://img.shields.io/badge/Baserow-3.0-5190ef)
 ![Docker](https://img.shields.io/badge/Docker-ready-2496ed?logo=docker&logoColor=white)
