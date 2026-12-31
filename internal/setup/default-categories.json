@@ -1,0 +1,112 @@
+{
+  "categories": [
+    {
+      "key": "email",
+      "name": "E-Mail",
+      "name_en": "Email",
+      "icon": "mail",
+      "color": "blue",
+      "description": "E-Mail-Postfächer und Mail-Provider",
+      "description_en": "Mailboxes and mail providers"
+    },
+    {
+      "key": "shopping",
+      "name": "Shopping",
+      "name_en": "Shopping",
+      "icon": "shopping-cart",
+      "color": "amber",
+      "description": "Online-Shops und Marktplätze",
+      "description_en": "Online shops and marketplaces"
+    },
+    {
+      "key": "streaming",
+      "name": "Streaming",
+      "name_en": "Streaming",
+      "icon": "tv",
+      "color": "rose",
+      "description": "Video-, Musik- und Podcast-Dienste",
+      "description_en": "Video, music and podcast services"
+    },
+    {
+      "key": "insurance",
+      "name": "Versicherungen",
+      "name_en": "Insurance",
+      "icon": "shield",
+      "color": "emerald",
+      "description": "Kranken-, Haftpflicht-, Kfz-Versicherungen usw.",
+      "description_en": "Health, liability, car insurance etc."
+    },
+    {
+      "key": "banking",
+      "name": "Banken",
+      "name_en": "Banking",
+      "icon": "landmark",
+      "color": "teal",
+      "description": "Girokonten, Kreditkarten, Depots",
+      "description_en": "Bank accounts, credit cards, brokerage"
+    },
+    {
+      "key": "government",
+      "name": "Behörden",
+      "name_en": "Government",
+      "icon": "building-2",
+      "color": "slate",
+      "description": "Ämter, Finanzamt (ELSTER), Rentenversicherung",
+      "description_en": "Public authorities, tax office, pension insurance"
+    },
+    {
+      "key": "mobile",
+      "name": "Mobilfunk",
+      "name_en": "Mobile",
+      "icon": "smartphone",
+      "color": "violet",
+      "description": "Handyverträge und Prepaid",
+      "description_en": "Phone contracts and prepaid"
+    },
+    {
+      "key": "internet",
+      "name": "Internet",
+      "name_en": "Internet",
+      "icon": "wifi",
+      "color": "sky",
+      "description": "Internet- und Festnetzanschluss",
+      "description_en": "Internet and landline"
+    },
+    {
+      "key": "smarthome",
+      "name": "Smart Home",
+      "name_en": "Smart Home",
+      "icon": "house",
+      "color": "lime",
+      "description": "Smart-Home-Geräte und Apps",
+      "description_en": "Smart home devices and apps"
+    },
+    {
+      "key": "social",
+      "name": "Social Media",
+      "name_en": "Social Media",
+      "icon": "users",
+      "color": "pink",
+      "description": "Soziale Netzwerke und Messenger",
+      "description_en": "Social networks and messengers"
+    },
+    {
+      "key": "gaming",
+      "name": "Gaming",
+      "name_en": "Gaming",
+      "icon": "gamepad-2",
+      "color": "indigo",
+      "description": "Spieleplattformen und Konsolen",
+      "description_en": "Gaming platforms and consoles"
+    },
+    {
+      "key": "other",
+      "name": "Sonstiges",
+      "name_en": "Other",
+      "icon": "folder",
+      "color": "zinc",
+      "description": "Alles andere",
+      "description_en": "Everything else"
+    }
+  ]
+}
